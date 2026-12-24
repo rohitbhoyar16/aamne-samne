@@ -10,7 +10,8 @@ Push to `main` and Netlify publishes it in about a minute. There is no build ste
 - `js/match.js`: rounds, score, money, damage, breaking things, drones.
 - `js/sim.js`, `js/physics.js`: movement, shooting, collisions.
 - `js/net.js`: connects the players. Browsers talk directly (WebRTC); the free PeerJS service introduces them. One player hosts.
-- `js/voice.js`: voice chat, straight from player to player.
+- `js/voice.js`: voice chat, straight from player to player. The switches for it are in `js/main.js` under "talking".
+- `js/layout.js`: where the on-screen buttons sit on phones (table `D`), and the screen for moving them.
 - `js/bot.js`: bots. Their skill runs from 0 to 1.
 - `js/account.js`: guest progress, Google sign-in, saving.
 - `js/audio.js`, `js/haptics.js`: sound and vibration. The recorded sounds are in `sfx/`.

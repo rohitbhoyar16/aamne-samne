@@ -6,7 +6,11 @@ export class Voice {
   // hub: the room. changed: called when someone starts or stops talking
   constructor(hub, changed) { this.hub = hub; this.changed = changed; this.calls = new Map(); this.mic = null; this.to = 0; this.muted = new Set(); this.talking = new Map(); }
   get on() { return !!this.mic; }
-  async enable() { if (this.mic) return true; if (!canTalk) return false; this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (this.dead) { this.close(); return false; } for (const id of this.hub.people.keys()) if (id !== this.hub.id) this.call(id); return true; }
+  async enable() { if (this.mic) return true; if (!canTalk) return false; this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (this.dead) { this.close(); return false; } this.meet(); return true; }
+  // Reaches everyone in the room who is not on a call with us yet, latecomers too.
+  meet() { if (this.mic) for (const id of this.hub.people.keys()) if (id !== this.hub.id) this.call(id); }
+  // Lets go of the microphone completely, so the phone's recording light goes off. Others can still be heard.
+  release() { this.speak(0); for (const c of this.calls.values()) if (c.track) { c.pc.getTransceivers()[0]?.sender.replaceTrack(null).catch(() => {}); c.track.stop(); c.track = null; } this.mic?.getTracks().forEach(t => t.stop()); this.mic = null; }
   // channel: 0 nobody, 1 my team, 2 everyone
   speak(channel) { if (!this.mic) channel = 0; if (channel === this.to) return; this.to = channel; this.gate(); this.hub.emit('talk', { c: channel }); this.changed(); }
   gate() { const mine = this.hub.people.get(this.hub.id)?.team; for (const [id, c] of this.calls) if (c.track) c.track.enabled = this.to === 2 || (this.to === 1 && this.hub.people.get(id)?.team === mine); }

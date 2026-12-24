@@ -17,6 +17,7 @@ import * as acct from './account.js';
 import * as snd from './audio.js';
 import * as net from './net.js';
 import * as ui from './ui.js';
+import { layout, setupLayout, openEditor, closeEditor, place } from './layout.js';
 const { $, set, save, el } = ui;
 
 const no3d = () => { $('load').querySelector('p').textContent = 'This browser cannot show 3D graphics. Try Chrome, Edge or Safari, or turn on hardware acceleration in its settings.'; };
@@ -37,9 +38,9 @@ function icons() { // side views of each gun for the buy menu
   for (const id of Object.keys(guns)) { const g = gunMesh(id); g.geometry.computeBoundingBox(); const b = g.geometry.boundingBox, c = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 5), dz = b.max.z - b.min.z, dy = b.max.y - b.min.y, k = Math.max(dz / w, dy / h) * .54; c.left = -w * k; c.right = w * k; c.top = h * k; c.bottom = -h * k; c.updateProjectionMatrix(); const cy = (b.max.y + b.min.y) / 2, cz = (b.max.z + b.min.z) / 2; c.position.set(2, cy, cz); c.lookAt(0, cy, cz); s.add(g); renderer.clear(); renderer.render(s, c); ui.icons[id] = canvas.toDataURL(); s.remove(g); } renderer.setClearColor(0, 1);
 }
 function quality() { const q = set.quality, n = q === 'high' ? 4096 : q === 'medium' ? 2048 : 1536; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; } renderer.shadowMap.autoUpdate = q === 'high'; renderer.shadowMap.needsUpdate = true; scale = 1; resize(); }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, set.quality === 'high' ? 2 : set.quality === 'medium' ? 1.25 : 1) * scale); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (hands) { hands.cam.aspect = w / h; hands.cam.updateProjectionMatrix(); } $('turn').hidden = !(touch && match && h > w); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, set.quality === 'high' ? 2 : set.quality === 'medium' ? 1.25 : 1) * scale); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (hands) { hands.cam.aspect = w / h; hands.cam.updateProjectionMatrix(); } $('turn').hidden = !(touch && (match || layout.editing) && h > w); place(); }
 addEventListener('resize', resize);
-function applySetting(k) { if (k === 'quality') quality(); if (k === 'vol') snd.setVolume(set.vol); if (k === 'voiceVol') voice?.volume(set.voiceVol); }
+function applySetting(k) { if (k === 'layout') { moveButtons(); return; } if (k === 'quality') quality(); if (k === 'vol') snd.setVolume(set.vol); if (k === 'voiceVol') voice?.volume(set.voiceVol); }
 
 // ---- what the match reports back ----
 const eyeOf = f => ({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }), tmp = new THREE.Vector3(), dir = new THREE.Vector3(), near = f => Math.hypot(f.pos.x - match.me.pos.x, f.pos.z - match.me.pos.z);
@@ -91,41 +92,60 @@ function start(o) {
   if (match) stop(); last0 = o; match = new Match({ ...o, hub: o.online ? hub : null, ui: hooks, fx }); const m = match, me = m.me; if (hub) hub.local = new Set(m.host ? m.bots.map(b => b.id) : []);
   me.on = { step: v => { snd.step(null, clamp(v / 5.5, .5, 1.1)); buzz('step'); if (set.shake) dip = 1; m.say('st', { v: +v.toFixed(1) }); for (const b of m.bots) if (b.team !== m.team && near(b) < 13) b.hear(me.pos); }, land: () => { snd.play('land', null, { gain: .3 }); m.say('so', { n: 'land', g: .8 }); kick(.2); buzz('land'); }, reload: () => { snd.reload('out', null, .55); buzz('magout'); m.say('so', { n: 'out', g: .6 }); clearTimeout(me.magT); const w = me.cur; me.magT = setTimeout(() => { if (match === m && me.reload && me.cur === w) { snd.reload('in', null, .6); buzz('magin'); m.say('so', { n: 'in', g: .6 }); } }, Math.max(200, me.w.reload * 1000 - 420)); }, equip: () => snd.play('equip', null, { gain: .3 }), dry: () => snd.play('dry', null, { gain: .4 }) };
   bodies.clear(); for (const l of Object.values(pools)) for (const b of l) b.show(false); const n = { foe: 0, mate: 0 }; for (const f of m.all) if (f !== me) { const k = f.team === m.team ? 'mate' : 'foe'; const b = pools[k][n[k]] ||= new Body(scene, k === 'foe'); n[k]++; b.tag(k === 'mate' ? f.name : ''); b.show(true); bodies.set(f.id, b); }
-  $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !touch; document.body.classList.toggle('touch', touch); input.on = true; for (const s of SHEETS) $(s).hidden = true; $('board').hidden = true; spec = null; $('watch').hidden = true; talkers(); if (m.host) m.begin(); go(); resize();
+  closeEditor(); chan = m.mates.some(f => !f.isBot) ? 1 : 2; held = 0;
+  $('menu').hidden = true; $('hud').hidden = false; $('touch').hidden = !touch; document.body.classList.toggle('touch', touch); input.on = true; for (const s of SHEETS) $(s).hidden = true; $('board').hidden = true; spec = null; $('watch').hidden = true; tune(); if (m.host) m.begin(); go(); resize();
 }
-function stop() { if (!match) return; const m = match; match = null; m.dead = true; fx.clear(); for (const b of bodies.values()) b.show(false); bodies.clear(); for (let k = 0; k < 3; k++) snd.drone(k, null); map.gates.visible = false; world.gatesOn = false; input.on = false; input.unlock(); blind = 0; for (const s of ['hud', ...SHEETS, 'scope', 'touch', 'board', 'turn']) $(s).hidden = true; $('blind').style.opacity = $('pink').style.opacity = $('low').style.opacity = 0; }
-async function go() { paused = false; $('pause').hidden = true; snd.initAudio(); snd.setVolume(set.vol); if (touch) { try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {} } else if (!(await input.lock()) || !input.locked()) setTimeout(() => { if (match && !input.locked() && !SHEETS.some(open)) showPause(); }, 400); }
-function showPause() { if (!match || touch && paused) return; paused = true; $('pause').hidden = false; mutes(); input.unlock(); }
+function stop() { if (!match) return; closeEditor(); const m = match; match = null; m.dead = true; fx.clear(); for (const b of bodies.values()) b.show(false); bodies.clear(); for (let k = 0; k < 3; k++) snd.drone(k, null); map.gates.visible = false; world.gatesOn = false; input.on = false; input.unlock(); blind = 0; for (const s of ['hud', ...SHEETS, 'scope', 'touch', 'board', 'turn']) $(s).hidden = true; $('blind').style.opacity = $('pink').style.opacity = $('low').style.opacity = 0; }
+async function sideways() { try { await document.documentElement.requestFullscreen?.(); await screen.orientation?.lock?.('landscape'); } catch {} }
+// Opens the screen for moving the buttons, from the menu or in the middle of a match.
+function moveButtons() {
+  if (!touch || layout.editing) return; const m = match; for (const s of ['settings', 'pause', 'how']) $(s).hidden = true; if (m) paused = true; else { $('menu').hidden = true; $('hud').hidden = $('touch').hidden = false; document.body.classList.add('touch'); sideways(); }
+  openEditor(() => { voiceBar(); if (match) { if (match.phase.p !== 'over') go(); } else { $('hud').hidden = $('touch').hidden = true; $('menu').hidden = false; $('turn').hidden = true; } }); voiceBar(); resize();
+}
+async function go() { paused = false; $('pause').hidden = true; snd.initAudio(); snd.setVolume(set.vol); if (touch) await sideways(); else if (!(await input.lock()) || !input.locked()) setTimeout(() => { if (match && !input.locked() && !SHEETS.some(open)) showPause(); }, 400); }
+function showPause() { if (!match || touch && paused) return; paused = true; $('pause').hidden = false; mutes(); $('bLayout').hidden = !touch; input.unlock(); }
 function openShop(v) { if (!match || v && match.phase.p !== 'buy') { if (v) snd.play('no', null, { gain: .3 }); return; } const s = $('shop'); if (s.hidden === !v) return; s.hidden = !v; if (v) { ui.shop(match); input.clear(); input.unlock(); } else if (!paused) go(); }
 function buy(id) { if (!match || match.phase.p !== 'buy') return; const ok = match.me.buy(id); snd.play(ok ? 'buy' : 'no', null, { gain: .35, wet: 0 }); if (ok) buzz('hit'); ui.shop(match); }
 function finish(gone) {
-  const m = match; openShop(false); input.unlock(); const [a, b] = m.score(), w = gone ? true : a > b, o = $('over'); o.querySelector('h2').textContent = gone || a !== b ? (w ? 'You win' : 'You lose') : 'Draw'; $('overScore').textContent = `${a} : ${b}`; $('overTable').replaceChildren(...ui.table(m).children); $('overNote').textContent = gone || ''; $('bAgain').disabled = false; $('bAgain').hidden = !!gone && !!hub; $('bRoom').hidden = !(room && hub?.host && !hub.shut); $('bAgain').textContent = m.mode === 'quick' && !hub ? 'Find another player' : 'Play again'; ui.gains(null); o.hidden = false; $('pause').hidden = true; paused = false;
+  closeEditor(); const m = match; openShop(false); input.unlock(); const [a, b] = m.score(), w = gone ? true : a > b, o = $('over'); o.querySelector('h2').textContent = gone || a !== b ? (w ? 'You win' : 'You lose') : 'Draw'; $('overScore').textContent = `${a} : ${b}`; $('overTable').replaceChildren(...ui.table(m).children); $('overNote').textContent = gone || ''; $('bAgain').disabled = false; $('bAgain').hidden = !!gone && !!hub; $('bRoom').hidden = !(room && hub?.host && !hub.shut); $('bAgain').textContent = m.mode === 'quick' && !hub ? 'Find another player' : 'Play again'; ui.gains(null); o.hidden = false; $('pause').hidden = true; paused = false;
   if (m.booked) return; m.booked = true; const s = m.summary(); if (gone) s.won = Math.max(s.won, s.lost + 1); acct.record(s).then(g => { if (!g) return; ui.gains(g); if (g.stars.length || g.up || g.level) { snd.play('star', null, { gain: .4 }); buzz('win'); } card(); });
 }
 // Walking out of a ranked match counts as losing it.
 function forfeit(m) { if (m.booked || m.mode !== 'quick' || m.phase.r < 2 || m.phase.p === 'over') return; m.booked = true; const s = m.summary(); s.lost = Math.max(s.lost, s.won + 1); acct.record(s).then(card); }
 function leave() { if (match) forfeit(match); drop(); stop(); clearHash(); showMenu(''); }
-function drop() { waiting?.host?.stop?.(); waiting = null; room = null; voice?.close(); voice = null; if (hub) { hub.close(); hub = null; } setTimeout(() => { if (!hub && !waiting) net.hangUp(); }, 400); }
+function drop() { micOn = false; held = 0; waiting?.host?.stop?.(); waiting = null; room = null; voice?.close(); voice = null; if (hub) { hub.close(); hub = null; } setTimeout(() => { if (!hub && !waiting) net.hangUp(); }, 400); }
 const clearHash = () => { try { history.replaceState(null, '', location.pathname + location.search); } catch {} };
 
 // ---- talking ----
 function heard(t, d, from) { if (!voice) return; if (t === 'vs') voice.signal(from, d); else voice.heard(from, d); }
+// Your voice goes to your team (1) or to everyone (2). Holding V or T overrides the switches for as long as it is held.
+let micOn = false, chan = 1, held = 0, asking = false;
+const duel = () => !match || match.rules.size === 1, where = () => held || (micOn ? (duel() ? 2 : chan) : 0);
+function tune() { if (voice) { voice.meet(); voice.speak(where()); } talkers(); }
 function talkers() {
-  const n = $('talkers'); n.replaceChildren(); if (!voice) { micLabels(); return; } if (voice.to) n.append(el('div', { className: voice.to === 2 ? 'all' : '', textContent: voice.to === 2 ? 'You, to everyone' : 'You, to your team' })); for (const [id, c] of voice.talking) if (!voice.muted.has(id)) n.append(el('div', { className: c === 2 ? 'all' : '', textContent: hub.people.get(id)?.name || 'Player' })); micLabels();
+  const n = $('talkers'); n.replaceChildren(); if (voice) for (const [id, c] of voice.talking) if (!voice.muted.has(id)) n.append(el('div', { className: c === 2 ? 'all' : '', textContent: `${hub.people.get(id)?.name || 'Player'}${duel() ? '' : c === 2 ? ', to all' : ', to team'}` })); micLabels();
 }
-function micLabels() { const on = voice?.on; for (const b of ['bMic', 'bMic2']) { $(b).hidden = !hub || !canTalk; $(b).textContent = on ? 'Mic is on' : 'Turn on my mic'; $(b).setAttribute('aria-pressed', !!on); } $('tMic').hidden = !hub || !canTalk; $('tMic').textContent = !voice?.to ? 'Mic off' : voice.to === 1 ? 'To team' : 'To all'; $('tMic').classList.toggle('live', !!voice?.to); }
-async function mic() { if (!voice) return false; if (voice.on) return true; try { const ok = await voice.enable(); if (ok) ui.banner('Mic is on', touch ? 'Tap Mic to choose who hears you' : match?.mates.length ? 'Hold V for your team, T for everyone' : 'Hold V to talk', 3200); micLabels(); return ok; } catch { const s = 'The browser did not allow the microphone.'; note(s); if (match) ui.banner('No microphone', 'Allow it in the browser and try again', 2600, true); return false; } }
-const team = () => match && !match.mates.some(f => !f.isBot) ? 2 : 1; // with no human teammates, "team" would reach nobody
-async function talk(c, down) { if (!voice) { if (down) ui.banner('Nobody to talk to', 'Voice works in matches with other people', 1800); return; } if (set.talk === 'open' && !touch) { if (!down) return; if (!voice.on && !(await mic())) return; voice.speak(voice.to === c ? 0 : c); return; } if (down && !voice.on) { await mic(); return; } voice.speak(down ? c : 0); }
-async function tapMic() { if (!voice) return; if (!voice.on && !(await mic())) return; const t = team(); voice.speak(voice.to === 0 ? t : voice.to === 1 ? 2 : 0); }
+function voiceBar() {
+  const b = $('vbar'), to = voice?.to || 0; b.hidden = !(layout.editing || match && hub && canTalk); b.dataset.to = to; b.dataset.ch = duel() && !layout.editing ? 2 : to || chan; b.classList.toggle('duel', duel() && !layout.editing); $('vMic').querySelector('span').textContent = to ? 'Mic on' : 'Mic off'; $('vMic').setAttribute('aria-pressed', !!to);
+}
+function micLabels() { for (const b of ['bMic', 'bMic2']) { $(b).hidden = !hub || !canTalk; $(b).textContent = micOn ? 'Turn my mic off' : 'Turn my mic on'; $(b).setAttribute('aria-pressed', micOn); } voiceBar(); }
+async function openMic() {
+  if (!voice || asking) return false; if (voice.on) return true; asking = true; const v = voice; try { return await v.enable() && v === voice; } catch { const s = 'The browser did not allow the microphone.'; note(s); if (match) ui.banner('No microphone', 'Allow it in the browser and try again', 2600, true); return false; } finally { asking = false; }
+}
+const nobody = () => { if (match) ui.banner('Nobody to talk to', 'Voice works in matches with other people', 1800); };
+async function setMic(v) { if (!voice) { nobody(); return; } if (v) { if (!(await openMic())) return; micOn = true; buzz('hit'); tune(); if (match && !duel() && chan === 1 && !match.mates.some(f => !f.isBot)) onlyBots(); } else { micOn = false; held = 0; voice.release(); buzz('hit'); tune(); } }
+const onlyBots = () => ui.banner('Only bots on your team', 'Switch to All to reach the other players', 2200);
+function swapChannel() { if (!voice) { nobody(); return; } if (duel()) { ui.banner('You have no team here', 'In a 1v1 your opponent hears you', 1900); return; } chan = 3 - chan; buzz('hit'); tune(); if (chan === 1 && !match.mates.some(f => !f.isBot)) onlyBots(); }
+// Holding a key: c is 1 for the team, 2 for everyone. The first press only asks for the microphone.
+async function talk(c, down) { if (!voice) { if (down) nobody(); return; } if (!down) { if (held === c) { held = 0; tune(); } return; } if (!voice.on) { if (await openMic()) ui.banner('Microphone is ready', duel() ? 'Hold V to talk, or press N to keep it on' : 'Hold V for your team, T for all, or press N to keep it on', 3200); return; } if (c === 1 && !match.mates.some(f => !f.isBot)) onlyBots(); held = c; tune(); }
 function mutes() { const n = $('mutes'); n.replaceChildren(); if (!hub) return; for (const p of hub.people.values()) if (p.id !== hub.id) { const b = el('button'), up = () => { b.textContent = voice?.muted.has(p.id) ? `Unmute ${p.name}` : `Mute ${p.name}`; }; up(); b.onclick = () => { voice?.mute(p.id, !voice.muted.has(p.id)); up(); talkers(); }; n.append(b); } micLabels(); }
 
 // ---- keys that do one thing ----
 function act(c, down) {
   if (c === 'lock') { if (!down && match && !paused && !SHEETS.some(open) && match.phase.p !== 'over') showPause(); return false; }
-  if (!match) return false; const m = match.me; if (c === 'Tab') { ui.board(match, down); return true; } if (c === 'KeyV') { talk(team(), down); return true; } if (c === 'KeyT') { talk(2, down); return true; } if (!down) return false;
+  if (!match) return false; const m = match.me; if (c === 'Tab') { ui.board(match, down); return true; } if (c === 'KeyV') { talk(duel() ? 2 : 1, down); return true; } if (c === 'KeyT') { talk(2, down); return true; } if (down && c === 'KeyN') { setMic(!micOn); return true; } if (down && c === 'KeyM') { swapChannel(); return true; } if (!down) return false;
   if (open('shop')) { if (c === 'KeyB' || c === 'Escape' || c === 'Enter') { openShop(false); return true; } if (ui.shopKeys[c]) { buy(ui.shopKeys[c]); return true; } return false; }
-  if (c === 'mic') { tapMic(); return true; } if (c === 'Escape') { if (touch) showPause(); return false; } if (paused) return false; if (!m.alive && match.mates.length && (c === 'next' || c === 'prev' || c === 'KeyF')) { nextSpec(); return true; }
+  if (c === 'Escape') { if (touch) showPause(); return false; } if (paused) return false; if (!m.alive && match.mates.length && (c === 'next' || c === 'prev' || c === 'KeyF')) { nextSpec(); return true; }
   switch (c) {
     case 'KeyB': openShop(true); return true; case 'KeyR': m.startReload(); return true; case 'Digit1': m.slot(1); return true; case 'Digit2': m.slot(2); return true; case 'Digit3': m.slot(3); return true;
     case 'next': case 'prev': { const l = [1, 2, 3].filter(s => m.guns[s]), i = l.indexOf(m.w.slot); m.slot(l[(i + (c === 'next' ? 1 : l.length - 1)) % l.length]); return true; }
@@ -228,7 +248,7 @@ const begin = d => { hub.on.go?.(); start({ me: hub.id, roster: d.roster, rules:
 function teams() { hub.emit('teams', { t: [...hub.people.values()].map(p => [p.id, p.team]) }); hub.emit('lb', { rules: room.rules }); lobby(); voice?.gate(); }
 function lobby() {
   if (!hub || !room) return; $('menu').hidden = false; page('room'); micLabels(); const c = room.code, l = linkFor(c); $('roomCode').textContent = c; $('roomLink').value = l; $('bWa').href = 'https://wa.me/?text=' + encodeURIComponent(`${set.name} challenges you in Aamne Saamne. Open this and play: ${l}`);
-  ui.lobby(hub, room, hub.host, { move(t) { if (hub.host) { hub.people.get(0).team = t; teams(); } else hub.emit('mv', { team: t }, 0); } });
+  tune(); ui.lobby(hub, room, hub.host, { move(t) { if (hub.host) { hub.people.get(0).team = t; teams(); } else hub.emit('mv', { team: t }, 0); } });
 }
 async function friends() {
   takeName('name'); snd.initAudio(); note(''); page('wait'); $('waitSay').textContent = 'Opening a room'; $('waitCode').textContent = ''; const c = net.code(), w = waiting = { code: c };
@@ -248,7 +268,9 @@ function wire() {
   const on = (id, f) => $(id).addEventListener('click', f); $('name').value = $('name2').value = set.name; $('name').addEventListener('change', () => takeName('name')); on('bPlay', quick); on('bHost', friends); $('fJoin').addEventListener('submit', e => { e.preventDefault(); takeName('name'); join($('codeIn').value); });
   $('levels').addEventListener('click', e => { const l = e.target.dataset.l; if (l) { snd.initAudio(); alone(LEVELS[l], 'solo', rules()); } }); $('rules').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set[b.parentElement.dataset.set] = +b.dataset.v; save(); syncRules(); });
   $('sizes').addEventListener('click', e => { const v = +e.target.dataset?.v; if (!v || !hub?.host) return; const n = [0, 1].map(t => [...hub.people.values()].filter(p => p.team === t).length); if (hub.people.size > v * 2) { note(`${hub.people.size} players need bigger teams.`); return; } if (Math.max(...n) > v) { let i = 0; for (const p of hub.people.values()) p.team = i++ < v ? 0 : 1; } set.size = room.rules.size = v; hub.max = v * 2; save(); note(''); teams(); });
-  on('bStart', () => { if (!hub?.host) return; hub.locked = true; note(''); launch(room.rules, 'room', LEVELS[set.bots] ?? .42); }); on('bLeaveRoom', () => { drop(); clearHash(); showMenu(''); }); on('bMic', mic); on('bMic2', mic); on('bRoom', backToRoom);
+  on('bStart', () => { if (!hub?.host) return; hub.locked = true; note(''); launch(room.rules, 'room', LEVELS[set.bots] ?? .42); }); on('bLeaveRoom', () => { drop(); clearHash(); showMenu(''); }); on('bMic', () => setMic(!micOn)); on('bMic2', () => setMic(!micOn)); on('bLayout', moveButtons);
+  // pointerup, not click: phones send no click while another finger is on the screen
+  for (const [b, f] of [['vMic', () => setMic(!micOn)], ['vCh', swapChannel]]) $(b).addEventListener('pointerup', e => { if (!layout.editing) { e.preventDefault(); f(); } }); addEventListener('blur', () => { if (held) { held = 0; tune(); } }); setupLayout(); on('bRoom', backToRoom);
   on('bCancel', () => { const w = waiting; clearInterval(w?.t); clearTimeout(w?.t); drop(); net.hangUp(); showMenu(''); }); on('bCopy', async () => { const i = $('roomLink'); try { await navigator.clipboard.writeText(i.value); $('bCopy').textContent = 'Copied'; setTimeout(() => { $('bCopy').textContent = 'Copy link'; }, 1800); } catch { i.hidden = false; i.select(); } });
   on('bAccept', () => { takeName('name2'); join(invite); }); on('bDecline', () => { clearHash(); showMenu(''); });
   for (const b of ['bSet', 'bSet2']) on(b, () => { ui.buildSettings(applySetting); $('settings').hidden = false; }); for (const b of ['bHow', 'bHow2']) on(b, () => { $('how').hidden = false; }); document.querySelectorAll('.shut').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));

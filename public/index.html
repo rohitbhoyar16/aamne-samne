@@ -42,9 +42,17 @@
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
   <button data-t="fire" id="tFire" aria-label="Fire"><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/></svg></button>
+  <button data-t="fire2" id="tFire2" aria-label="Shoot, left hand" hidden><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/></svg></button>
   <button data-t="ads">Aim</button><button data-t="jump">Jump</button><button data-t="crouch">Crouch</button><button data-t="KeyR">Reload</button><button data-t="next">Swap</button><button data-t="KeyX">Punch</button>
-  <button data-t="KeyE">Smoke</button><button data-t="KeyQ">Flash</button><button data-t="KeyF">Dash</button><button data-t="mic" id="tMic">Mic off</button><button data-t="KeyB">Buy</button><button data-t="Escape">Menu</button>
+  <button data-t="KeyE">Smoke</button><button data-t="KeyQ">Flash</button><button data-t="KeyF">Dash</button><button data-t="KeyB">Buy</button><button data-t="Escape">Menu</button>
 </div>
+<div id="vbar" hidden role="group" aria-label="Voice">
+  <button id="vMic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/><path class="cut" d="M4 3.5 20 20"/></svg><span>Mic off</span><kbd>N</kbd></button>
+  <button id="vCh" aria-label="Who hears you"><span data-c="1">Team</span><span data-c="2">All</span><kbd>M</kbd></button>
+</div>
+<div id="edit" hidden role="dialog" aria-label="Move the buttons"><p id="edSay" role="status"></p>
+  <label>Size<input type="range" id="edSize" min="0.6" max="1.7" step="0.05" value="1"></label><label>Visibility<input type="range" id="edSee" min="0.25" max="1" step="0.05" value="1"></label>
+  <div><button id="edFire2" aria-pressed="false">Left shoot button</button><button id="edReset">Reset</button></div><div><button id="edCancel">Cancel</button><button id="edDone" class="big">Save</button></div></div>
 
 <main id="menu">
   <div id="panel">
@@ -77,7 +85,7 @@
       <div id="teams"><div id="team0"></div><div id="team1"></div></div>
       <p id="roomRules"></p>
       <button class="big" id="bStart">Start the match</button>
-      <button id="bMic">Turn on my mic</button>
+      <button id="bMic">Turn my mic on</button>
       <button id="bLeaveRoom">Leave the room</button>
     </div>
 
@@ -87,7 +95,7 @@
 </main>
 
 <section id="shop" class="sheet" hidden aria-label="Buy menu"><header><h2>Buy</h2><b id="shopCash"></b><span id="shopTime"></span><button id="bShut">Done</button></header><div id="rack"></div></section>
-<section id="pause" class="sheet small" hidden><h2>Paused</h2><p>The match keeps running.</p><button class="big" id="bBack">Back to the fight</button><button id="bMic2">Turn on my mic</button><div id="mutes"></div><button id="bSet2">Settings</button><button id="bHow2">Controls</button><button id="bQuit">Leave match</button></section>
+<section id="pause" class="sheet small" hidden><h2>Paused</h2><p>The match keeps running.</p><button class="big" id="bBack">Back to the fight</button><button id="bLayout" hidden>Move the buttons</button><button id="bMic2">Turn my mic on</button><div id="mutes"></div><button id="bSet2">Settings</button><button id="bHow2">Controls</button><button id="bQuit">Leave match</button></section>
 <section id="settings" class="sheet" hidden><header><h2>Settings</h2><button class="shut">Done</button></header><div id="opts"></div></section>
 <section id="how" class="sheet" hidden><header><h2>Controls</h2><button class="shut">Done</button></header><div id="keys"></div></section>
 <section id="career" class="sheet" hidden><header><h2>Career</h2><button class="shut">Done</button></header><div id="careerBody"></div><div id="acct"><button id="bGoogle2" hidden>Sign in with Google</button><button id="bOut" hidden>Sign out</button><button id="bErase">Delete my progress</button><p id="acctSay"></p></div></section>
