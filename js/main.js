@@ -13,7 +13,9 @@ import * as net from './net.js';
 import * as ui from './ui.js';
 const { $, set, save } = ui;
 
-const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: set.quality !== 'low', powerPreference: 'high-performance' });
+const no3d = () => { $('load').querySelector('p').textContent = 'This browser cannot show 3D graphics. Try Chrome, Edge or Safari, or turn on hardware acceleration in its settings.'; };
+const canvas = $('view'); let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: set.quality !== 'low', powerPreference: 'high-performance' }); } catch (e) { no3d(); throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(TUNE.fov, 1, .05, 700);
 let map, body, fx, hands, sun, input, match = null, paused = false, scale = 1, waiting = null;
@@ -167,4 +169,4 @@ function wire() {
 let invite = '';
 input = new Input(canvas, set, act); input.look = (dy, dp) => { if (!match || paused || !match.me.alive) return; const m = match.me, z = lerp(1, set.adsSens / (m.w.zoom || 1), m.ads), k = set.sens * z * (touch ? 1.6 : 1); m.yaw = wrap(m.yaw + dy * k); m.pitch = clamp(m.pitch + dp * k, -1.5, 1.5); hands.sway(dy * k, -dp * k); };
 input.pads($('touch'));
-setTimeout(() => { try { build(); wire(); syncRules(); map.gates.visible = false; $('load').style.opacity = 0; $('load').style.pointerEvents = 'none'; setTimeout(() => $('load').remove(), 500); last = performance.now(); requestAnimationFrame(frame); window.__game = { get match() { return match; }, input, set, cam, start, tick, update, draw, body, fx, renderer }; } catch (e) { console.error(e); $('load').querySelector('p').textContent = 'This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.'; } }, 40);
+setTimeout(() => { try { build(); wire(); syncRules(); map.gates.visible = false; $('load').style.opacity = 0; $('load').style.pointerEvents = 'none'; setTimeout(() => $('load').remove(), 500); last = performance.now(); requestAnimationFrame(frame); window.__game = { get match() { return match; }, input, set, cam, start, tick, update, draw, body, fx, renderer }; } catch (e) { console.error(e); no3d(); } }, 40);
