@@ -1,6 +1,6 @@
 // Every sound is computed at load. The opponent's sounds are placed in 3D, so headphones help.
 let ac, out, rev, vol = .8; const buf = {};
-const RATE = 44100;
+let RATE = 48000, broken = false; // set to the device's own rate when sound starts
 function render(len, fn) { const n = len * RATE | 0, b = ac.createBuffer(1, n, RATE), d = b.getChannelData(0); let peak = 0; for (let i = 0; i < n; i++) { d[i] = fn(i / RATE, i); peak = Math.max(peak, Math.abs(d[i])); } for (let i = 0; i < n; i++) d[i] = d[i] / (peak || 1) * Math.min(1, (n - i) / 300); return b; }
 const lp = f => { let y = 0, z = 0; return (x, c = f) => { const a = 1 - Math.exp(-6.283 * c / RATE); y += a * (x - y); z += a * (y - z); return z; }; };
 const N = () => Math.random() * 2 - 1, sin = (f, t) => Math.sin(6.2832 * f * t);
@@ -8,9 +8,14 @@ function gun(bright, decay, thump, crack = 1, len = .5) { const a = lp(bright), 
 const click = (f, d, g = 1) => t => (sin(f, t) * .5 + sin(f * 2.7, t) * .3 + N() * .5) * Math.exp(-t / d) * g;
 const seq = (...s) => { const f = s.map(([at, fr, d, g]) => [at, click(fr, d, g)]); return t => f.reduce((a, [at, fn]) => a + (t >= at ? fn(t - at) : 0), 0); };
 
+// Sound is optional: if it cannot start, the game carries on without it.
 export function initAudio() {
-  if (ac) { ac.resume?.(); return; }
-  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  if (broken) return;
+  if (ac) { ac.resume?.().catch?.(() => {}); return; }
+  try { setup(); } catch (e) { console.warn('No sound:', e); broken = true; ac = null; }
+}
+function setup() {
+  ac = new (window.AudioContext || window.webkitAudioContext)(); RATE = ac.sampleRate;
   out = ac.createGain(); out.gain.value = vol; const cp = ac.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 5; out.connect(cp).connect(ac.destination);
   rev = ac.createConvolver(); const ir = ac.createBuffer(2, RATE * 1.1, RATE); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c), f = lp(3200); for (let i = 0; i < d.length; i++) { const t = i / RATE; d[i] = f(N()) * Math.exp(-t / .22) * (t < .018 ? t / .018 : 1) + ([.031, .054, .083].some(q => Math.abs(t - q - c * .004) < .0006) ? N() * .5 : 0); } } rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = .5; rev.connect(rg).connect(out);
   buf.katta = gun(5200, .05, 150); buf.nagin = gun(3800, .1, 92, 1.3, .7); buf.toofan = gun(6400, .042, 170, .8, .4); buf.dhamaka = gun(2700, .14, 74, 1.4, .9); buf.bijli = gun(4600, .085, 112, 1.2, .6); buf.vajra = gun(4400, .072, 122, 1.1, .55); buf.garud = gun(3400, .19, 66, 1.6, 1.2);
