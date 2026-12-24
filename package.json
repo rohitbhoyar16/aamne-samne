@@ -1,0 +1,9 @@
+{
+  "name": "aamne-saamne",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15",
+    "@netlify/identity": "^2.0.1"
+  }
+}

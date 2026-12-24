@@ -1,0 +1,7 @@
+# The game is plain files in public/. The three small functions save progress and build the leaderboard.
+[build]
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
