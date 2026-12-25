@@ -1,6 +1,6 @@
 # Aamne Saamne
 
-A browser shooter for 1v1 up to 4v4, with bots, leagues and a leaderboard. Live at https://aamne-samne-game.netlify.app
+A browser shooter: arena matches from 1v1 to 4v4, a Battleground on twelve Indian islands, and a twelve-chapter story. Live at https://aamne-samne-game.netlify.app
 Push to `main` and Netlify publishes it in about a minute. There is no build step for the game itself.
 
 ## The game: `public/`
@@ -16,6 +16,17 @@ Push to `main` and Netlify publishes it in about a minute. There is no build ste
 - `js/account.js`: guest progress, Google sign-in, saving.
 - `js/audio.js`, `js/haptics.js`: sound and vibration. The recorded sounds are in `sfx/`.
 - `js/models.js`, `js/view.js`, `js/fx.js`, `js/textures.js`, `js/ui.js`: guns, fighters, effects, surfaces, menus.
+
+## The islands: `public/js/land/`
+Nothing here is downloaded: the land, roads and buildings are worked out from fixed seeds, so every player gets the same world.
+- `land.js`: the twelve islands, their 35 places, roads and bridges. The tables at the top say where everything is.
+- `build.js`, `plants.js`: houses, forts, temples, docks, trees. `scene.js` draws them, near ones in detail.
+- `field.js`: what is solid. `atlas.js`: the small and big maps.
+- `cars.js`: vehicles. Speed, health and seats are in `RIDES`.
+- `folk.js`: outfits, characters and animals. `life.js`: villagers, traffic, parked vehicles.
+- `roam.js`: walking, swimming, driving, shooting, picking up, cameras. Both modes below use it.
+- `battle.js`: Battleground. Circle sizes and times are at the top. The host's browser runs the bots.
+- `story.js` runs the story, `tales.js` holds the chapters and dialogue, `steps.js` holds the kinds of mission step.
 
 ## The server: `netlify/functions/`
 - `me.mjs`: a signed-in player's own career (`/api/me`).

@@ -7,12 +7,12 @@ const $ = id => document.getElementById(id), round = v => Math.round(v * 10) / 1
 // Shoot rests under the thumb. Aim is one short slide up and out from it, Jump and Crouch run down the edge.
 const D = {
   fire: ['r', 'b', 130, 114, 90, 90, 'Shoot'], ads: ['r', 'b', 54, 194, 70, 70, 'Aim'], jump: ['r', 'b', 42, 112, 60, 60, 'Jump'], crouch: ['r', 'b', 50, 36, 56, 56, 'Crouch'],
-  KeyR: ['r', 'b', 130, 32, 52, 52, 'Reload'], KeyF: ['r', 'b', 152, 202, 56, 56, 'Dash'], KeyX: ['r', 'b', 218, 132, 54, 54, 'Punch'],
-  KeyE: ['c', 'b', -64, 36, 56, 56, 'Smoke'], KeyQ: ['c', 'b', 0, 36, 56, 56, 'Flash'], next: ['c', 'b', 64, 36, 56, 56, 'Swap'],
-  KeyB: ['r', 't', 101, 95, 54, 42, 'Buy'], Escape: ['r', 't', 39, 95, 54, 42, 'Menu'], fire2: ['l', 'b', 60, 212, 64, 64, 'Left shoot'], stick: ['l', 'b', 112, 92, 124, 124, 'Move stick'], vbar: ['l', 't', 104, 188, 176, 36, 'Mic and Team or All']
+  KeyR: ['r', 'b', 130, 32, 52, 52, 'Reload'], KeyF: ['r', 'b', 152, 202, 56, 56, 'Dash or Use'], KeyX: ['r', 'b', 218, 132, 54, 54, 'Punch or Horn'], KeyH: ['r', 'b', 208, 66, 50, 50, 'Heal'],
+  KeyG: ['c', 'b', -128, 36, 54, 54, 'Bomb'], KeyE: ['c', 'b', -64, 36, 56, 56, 'Smoke'], KeyQ: ['c', 'b', 0, 36, 56, 56, 'Flash'], next: ['c', 'b', 64, 36, 56, 56, 'Swap'],
+  KeyB: ['r', 't', 101, 95, 54, 42, 'Buy or Map'], KeyY: ['r', 't', 163, 95, 54, 42, 'View'], Escape: ['r', 't', 39, 95, 54, 42, 'Menu'], fire2: ['l', 'b', 60, 212, 64, 64, 'Left shoot'], stick: ['l', 'b', 112, 92, 124, 124, 'Move stick'], vbar: ['l', 't', 104, 188, 176, 36, 'Mic and Team or All']
 };
-const items = {}, SQUARE = new Set(['KeyB', 'Escape', 'vbar']);
-export const layout = { editing: false };
+const items = {}, ISLE = ['KeyG', 'KeyH', 'KeyY'], SQUARE = new Set(['KeyB', 'KeyY', 'Escape', 'vbar']);
+export const layout = { editing: false, isle: false }; // isle: on the islands, where there are three more buttons
 const at = id => set.pad?.[id] || [D[id][0], D[id][1], D[id][2], D[id][3], 1];
 const unit = () => clamp(innerHeight / 390, .8, 1.3);
 const edges = () => { const c = getComputedStyle($('touch')), n = k => parseFloat(c[k]) || 0; return { l: n('paddingLeft'), r: n('paddingRight'), t: n('paddingTop'), b: n('paddingBottom') }; };
@@ -20,7 +20,7 @@ const spot = (id, W = innerWidth, H = innerHeight, e = edges()) => { const [h, v
 export const restStick = () => { const p = spot('stick'), n = items.stick; n.style.left = p.x + 'px'; n.style.top = p.y + 'px'; };
 export function place() {
   if (!items.stick) return; const e = edges(); for (const id in items) { const p = spot(id, innerWidth, innerHeight, e), n = items[id]; n.style.left = p.x + 'px'; n.style.top = p.y + 'px'; n.style.width = D[id][4] + 'px'; n.style.height = D[id][5] + 'px'; n.style.setProperty('--s', p.s); }
-  items.fire2.hidden = !set.fire2; document.body.style.setProperty('--see', set.see); if (layout.editing) clashes();
+  items.fire2.hidden = !set.fire2; for (const id of ISLE) items[id].hidden = !(layout.isle || layout.editing && layout.all); document.body.style.setProperty('--see', set.see); if (layout.editing) clashes();
 }
 
 // ---- moving things ----
@@ -38,7 +38,7 @@ function put(id, x, y) {
 }
 const snapshot = () => JSON.stringify([set.pad || {}, set.see, !!set.fire2]);
 const sync = () => { $('edSee').value = set.see; $('edFire2').setAttribute('aria-pressed', !!set.fire2); };
-export function openEditor(done) { if (layout.editing) return; layout.editing = true; after = done; before = snapshot(); document.body.classList.add('editing'); $('edit').hidden = false; $('edit').style.cssText = ''; sync(); picked = ''; pick(''); place(); }
+export function openEditor(done) { if (layout.editing) return; layout.editing = true; layout.all = !document.body.classList.contains('playing'); after = done; before = snapshot(); document.body.classList.add('editing'); $('edit').hidden = false; $('edit').style.cssText = ''; sync(); picked = ''; pick(''); place(); }
 export function closeEditor(keep = true) {
   if (!layout.editing) return; if (!keep) [set.pad, set.see, set.fire2] = JSON.parse(before); layout.editing = false; for (const id in items) items[id].classList.remove('pick', 'clash'); document.body.classList.remove('editing'); $('edit').hidden = true; save(); place(); const f = after; after = null; f?.();
 }

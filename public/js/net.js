@@ -74,7 +74,7 @@ export class Session {
 // ---- everyone in the room ----
 // People have small numbers: 0 is the host. emit() reaches everyone else, or one person with `to`.
 // The host stamps who a message is from, so nobody can speak for somebody else.
-const PASS = new Set(['fi', 'di', 'gr', 'st', 'so', 'ob', 'pu', 'ht', 'talk', 'vs']); // the only things a guest may send to other guests
+const PASS = new Set(['fi', 'di', 'gr', 'st', 'so', 'ob', 'pu', 'ht', 'talk', 'vs', 'rk', 'vd']); // the only things a guest may send to other guests
 export class Hub {
   constructor({ host, me, max = 8 }) { this.host = host; this.id = host ? 0 : -1; this.max = max; this.sessions = new Map(); this.people = new Map(); this.on = {}; this.local = new Set(); this.shut = false; this.locked = false; if (host) this.people.set(0, { id: 0, team: 0, ...me }); this.me = me; }
   add(link) { // host: somebody arrived
@@ -86,7 +86,7 @@ export class Hub {
   drop(id, why) { const s = this.sessions.get(id); if (!s) return; this.sessions.delete(id); s.close(); const p = this.people.get(id); this.people.delete(id); if (p) { this.emit('bye', { id }); this.on.left?.(p, why); } }
   fromGuest(id, t, d) {
     if (!d || typeof d !== 'object') d = {}; d.f = id;
-    if (t === 'hi') { if (this.people.has(id)) return; const p = { id, name: String(d.name || 'Player').slice(0, 14), lg: Math.max(0, +d.lg || 0), lv: Math.max(1, +d.lv || 1), sk: Math.min(1, Math.max(0, +d.sk || 0)), team: this.pickTeam() }; this.people.set(id, p); this.sessions.get(id).event('you', { id, people: [...this.people.values()], extra: this.on.welcome?.() }); this.emit('new', { p }, undefined, id); this.on.came?.(p); return; }
+    if (t === 'hi') { if (this.people.has(id)) return; const p = { id, name: String(d.name || 'Player').slice(0, 14), lg: Math.max(0, +d.lg || 0), lv: Math.max(1, +d.lv || 1), sk: Math.min(1, Math.max(0, +d.sk || 0)), fit: String(d.fit || '').slice(0, 14), gs: String(d.gs || '').slice(0, 14), team: this.pickTeam() }; this.people.set(id, p); this.sessions.get(id).event('you', { id, people: [...this.people.values()], extra: this.on.welcome?.() }); this.emit('new', { p }, undefined, id); this.on.came?.(p); return; }
     if (t === 'out') { this.drop(id, 'left'); return; } if (!this.people.has(id)) return;
     if (!PASS.has(t)) { this.on.event?.(t, d, id); return; }
     if (d.to === undefined || d.to === null) { for (const [k, s] of this.sessions) if (k !== id && this.people.has(k)) s.event(t, d); this.on.event?.(t, d, id); }

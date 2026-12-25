@@ -360,9 +360,10 @@ function skyline(scene) {
 }
 export const SUN = new THREE.Vector3(38, 46, 21);
 
+export const TEX = {}; // the painted surfaces, shared with the islands
 export function buildMap(scene, quality) {
   layout(); town();
-  const tex = surfaces(), mats = {
+  const tex = surfaces(); Object.assign(TEX, tex); const mats = {
     plaster: new THREE.MeshStandardMaterial({ ...tex.plaster, vertexColors: true, roughness: .95 }), stone: new THREE.MeshStandardMaterial({ ...tex.stone, vertexColors: true, roughness: .9 }),
     pave: new THREE.MeshStandardMaterial({ ...tex.pave, vertexColors: true, roughness: .88 }), wood: new THREE.MeshStandardMaterial({ ...tex.wood, vertexColors: true, roughness: .85 }),
     metal: new THREE.MeshStandardMaterial({ ...tex.metal, vertexColors: true, roughness: .5, metalness: .4 }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 }),

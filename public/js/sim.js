@@ -27,7 +27,7 @@ export class Fighter {
     if (c < was && blocked(this.pos.x, this.pos.y + .02, this.pos.z, h)) c = was; this.crouch = c; this.h = lerp(TUNE.height, TUNE.heightC, c);
     this.slow = Math.max(0, this.slow - dt);
     const l = Math.hypot(i.x, i.z) || 1, mx = i.x / Math.max(1, l), mz = i.z / Math.max(1, l), s = Math.sin(this.yaw), k = Math.cos(this.yaw);
-    let sp = w.speed * (this.slow ? .55 : 1) * lerp(1, TUNE.crouch, c) * (i.walk ? TUNE.walk : 1) * lerp(1, TUNE.ads, this.ads);
+    let sp = w.speed * (this.slow ? .55 : 1) * lerp(1, TUNE.crouch, c) * (i.walk ? TUNE.walk : 1) * lerp(1, TUNE.ads, this.ads) * (this.fast || 1);
     const wx = (mx * k - mz * s) * sp, wz = (-mx * s - mz * k) * sp, a = ease(this.ground ? 13 : 1.7, dt);
     if (this.dash > 0) { this.dash -= dt; this.vel.x = this.dashDir.x * TUNE.dashSpeed; this.vel.z = this.dashDir.z * TUNE.dashSpeed; this.vel.y = Math.max(this.vel.y, 0); if (this.dash <= 0) { this.vel.x *= .22; this.vel.z *= .22; } }
     else if (this.ground || i.x || i.z) { this.vel.x += (wx - this.vel.x) * a; this.vel.z += (wz - this.vel.z) * a; }
@@ -56,7 +56,7 @@ export class Fighter {
     const q = ease(32, dt); this.punch.p += (this.kick.p - this.punch.p) * q; this.punch.y += (this.kick.y - this.punch.y) * q;
     const held = i.fire && (w.auto || !this.trigger); if (!i.fire) this.trigger = false;
     if (!this.alive || !held || this.cool || this.equip || this.dash > 0 || this.fist > .3) return null;
-    if (!w.melee) { const a = this.ammo[this.cur]; if (!a.mag) { if (!this.trigger) { this.trigger = true; if (a.res) this.startReload(); else this.on?.dry?.(); } return null; } if (this.reload) this.reload = 0; a.mag--; }
+    if (!w.melee) { const a = this.ammo[this.cur]; if (!a.mag) { if (!this.trigger) { this.trigger = true; if (a.res) this.startReload(); else this.on?.dry?.(); } else if (a.res && this.sinceShot > .28) this.startReload(); return null; } if (this.reload) this.reload = 0; a.mag--; }
     this.trigger = true; this.cool = 1 / w.rate; const cone = this.spread() * RAD, dirs = [], yaw = this.yaw + this.punch.y, pitch = this.pitch + this.punch.p;
     for (let n = 0; n < (w.pellets || 1); n++) { const r = cone * Math.sqrt(Math.random()), t = Math.random() * 6.283, y = yaw + Math.cos(t) * r, p = pitch + Math.sin(t) * r; dirs.push({ x: -Math.sin(y) * Math.cos(p), y: Math.sin(p), z: -Math.cos(y) * Math.cos(p) }); }
     if (!w.melee) { const [up, side, flat] = w.rec, m = this.crouch > .5 ? .85 : 1; this.kick.p += up * (this.shots < flat ? 1 : .14) * RAD * m; this.kick.y += side * Math.sin(this.shots * .83 + 1.9) * (this.shots > 2 ? 1 : .35) * RAD * m; this.kick.p = Math.min(this.kick.p, .16); this.stats.shots++; }

@@ -7,7 +7,7 @@ import { WEAPONS, clamp, wrap, ease } from './config.js';
 // Skill runs from 0 (first day) to 1 (never misses a corner).
 export const LEVELS = { easy: .08, medium: .42, hard: .85 };
 const mix = (a, b, s) => a + (b - a) * s;
-const traits = s => ({ react: mix(.8, .17, s ** .8), err: mix(6, 1.15, s ** .75), settle: mix(1, 4.8, s), turn: mix(4, 14, s), head: mix(.05, .6, s), burst: Math.round(mix(3, 6, s)), strafe: mix(.12, .95, s), util: mix(.05, .8, s) });
+export const traits = s => ({ react: mix(.8, .17, s ** .8), err: mix(6, 1.15, s ** .75), settle: mix(1, 4.8, s), turn: mix(4, 14, s), head: mix(.05, .6, s), burst: Math.round(mix(3, 6, s)), strafe: mix(.12, .95, s), util: mix(.05, .8, s) });
 export class Bot extends Fighter {
   constructor(skill, name = 'Bot') { super(); this.skill = Math.min(1, Math.max(0, skill)); this.L = traits(this.skill); this.name = name; this.reset(); }
   reset() { this.seen = 0; this.mem = null; this.heard = null; this.path = null; this.blind = 0; this.goalT = 0; this.err = { x: 0, y: 0 }; this.strafe = 1; this.strafeT = 0; this.pause = 0; this.burst = 0; this.wantHead = false; this.stuck = 0; this.hold = 0; this.lead = Math.random(); }

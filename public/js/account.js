@@ -19,7 +19,7 @@ export async function start(changed) {
 async function sync() {
   try {
     let r = await api('me'); if (r.status === 401) { await auth.refreshSession().catch(() => {}); r = await api('me'); } if (!r.ok) { if (r.status === 401) me.user = null; return; }
-    const guest = { ...blank(), ...read(LOCAL, {}) }; if (!r.player || !r.player.matches) { r = await api('me', 'POST', { name: r.player?.name || set.name || 'Player ' + (Math.random() * 90 + 10 | 0), device: guest.matches ? guest : undefined }); if (guest.matches && r.ok) { write(LOCAL, {}); me.note = 'Your progress on this device is now in your account.'; } }
+    const guest = { ...blank(), ...read(LOCAL, {}) }; if (!r.player || !r.player.xp) { r = await api('me', 'POST', { name: r.player?.name || set.name || 'Player ' + (Math.random() * 90 + 10 | 0), device: guest.xp ? guest : undefined }); if (guest.xp && r.ok) { write(LOCAL, {}); me.note = 'Your progress on this device is now in your account.'; } }
     if (r.player) { me.p = r.player; me.tag = r.tag; if (r.player.name) { set.name = r.player.name; save(); } } await flush();
   } catch (e) { me.note = 'Could not load your saved progress. It will retry next time.'; console.warn(e); }
 }

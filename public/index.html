@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Aamne Saamne</title>
-<meta name="claude:search" content="A 3D first-person shooter for one to four players a side that runs in the browser. Players share a room link, buy guns each round, break almost everything and shoot down money drones in a blue Indian stepwell town. It has bots, voice chat, leagues, career stars and a leaderboard. Also known as a tactical FPS or round-based shooter.">
+<meta name="claude:search" content="A 3D shooter that runs in the browser, with an arena for one to four players a side, a battleground on twelve Indian islands with cars, bikes, boats and helicopters, and a twelve-chapter story. Players share a room link and play with friends or bots. It has voice chat, outfits, gun skins, leagues, career stars and a leaderboard. Also known as an FPS, battle royale or open world game.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="description" content="A free tactical shooter in your browser, 1v1 to 4v4. Send your friends the link and play.">
-<meta property="og:title" content="Aamne Saamne: 1v1 to 4v4 in your browser">
-<meta property="og:description" content="I challenge you. Open the link, pick a gun, first to win the rounds takes it.">
+<meta name="description" content="A free shooter in your browser. Arena duels, a battleground across twelve Indian islands and a full story. Send your friends the link and play.">
+<meta property="og:title" content="Aamne Saamne: arena, battleground and story">
+<meta property="og:description" content="Twelve Indian islands, one circle, last squad standing. Open the link and jump.">
 <meta name="theme-color" content="#1c62b4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c62b4'/%3E%3Cpath d='M16 4v8M16 20v8M4 16h8M20 16h8' stroke='%23fff' stroke-width='3.4'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23e2341d'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/game.css">
@@ -34,6 +34,17 @@
   <div id="ammo"><span id="gun"></span><b id="mag"></b><i id="res"></i></div>
   <div id="cash"></div>
   <div id="wire"></div>
+  <div id="rhud">
+    <canvas id="rmap" width="230" height="230"></canvas><div id="whereabouts"><span id="where"></span><b id="compass"></b></div>
+    <div id="zone"></div>
+    <div id="task" hidden><small></small><b></b><span></span></div>
+    <div id="boss" hidden><b></b><div><i></i></div></div>
+    <div id="goals"></div>
+    <div id="use" hidden><kbd>F</kbd><span></span></div>
+    <div id="healbar" hidden><i></i></div>
+    <div id="bag"></div>
+    <div id="dash" hidden></div>
+  </div>
 </div>
 <div id="pink"></div><div id="low"></div>
 <div id="scope" hidden></div>
@@ -44,7 +55,7 @@
   <button data-t="fire" id="tFire" aria-label="Fire"><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/></svg></button>
   <button data-t="fire2" id="tFire2" aria-label="Shoot, left hand" hidden><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="5"/></svg></button>
   <button data-t="ads">Aim</button><button data-t="jump">Jump</button><button data-t="crouch">Crouch</button><button data-t="KeyR">Reload</button><button data-t="next">Swap</button><button data-t="KeyX">Punch</button>
-  <button data-t="KeyE">Smoke</button><button data-t="KeyQ">Flash</button><button data-t="KeyF">Dash</button><button data-t="KeyB">Buy</button><button data-t="Escape">Menu</button>
+  <button data-t="KeyE">Smoke</button><button data-t="KeyQ">Flash</button><button data-t="KeyF"><span id="tUse">Dash</span></button><button data-t="KeyB">Buy</button><button data-t="KeyG" hidden>Bomb</button><button data-t="KeyH" hidden>Heal</button><button data-t="KeyY" hidden>View</button><button data-t="Escape">Menu</button>
 </div>
 <div id="vbar" hidden role="group" aria-label="Voice">
   <button id="vMic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/><path class="cut" d="M4 3.5 20 20"/></svg><span>Mic off</span><kbd>N</kbd></button>
@@ -54,6 +65,10 @@
   <label>Size<input type="range" id="edSize" min="0.6" max="1.7" step="0.05" value="1"></label><label>Visibility<input type="range" id="edSee" min="0.25" max="1" step="0.05" value="1"></label>
   <div><button id="edFire2" aria-pressed="false">Left shoot button</button><button id="edReset">Reset</button></div><div><button id="edCancel">Cancel</button><button id="edDone" class="big">Save</button></div></div>
 
+<div id="talk" hidden role="dialog" aria-live="polite"><b id="talkWho"></b><p id="talkSay"></p><div id="talkOpts"></div><small id="talkHint"></small></div>
+<div id="atlas" hidden role="dialog" aria-label="Map"><canvas id="atlasMap" width="1100" height="1100"></canvas><aside><h2>Map</h2><p id="atlasSay"></p><div id="zooms"><button data-z="1">All islands</button><button data-z="5">This island</button><button data-z="13">Close up</button></div><p>Click the map to put a mark on it.</p><div id="ports"></div><button class="big" id="bMapShut">Close the map</button></aside></div>
+<div id="fade" hidden><p></p></div>
+
 <main id="menu">
   <div id="panel">
     <header><h1 lang="hi">आमने सामने</h1></header>
@@ -61,9 +76,11 @@
     <div id="home">
       <button id="card" aria-label="Open your career"></button>
       <button id="bGoogle" hidden><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M46.500 24.500c0-1.600-.100-3.100-.400-4.500H24v8.600h12.700c-.600 2.900-2.200 5.400-4.700 7.100l7.500 5.800c4.400-4.100 7-10.100 7-17z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.500-5.800c-2.100 1.400-4.900 2.300-8.400 2.300-6.300 0-11.600-4.200-13.500-10l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/><path fill="#FBBC05" d="M10.500 28.700c-.500-1.500-.800-3-.800-4.700s.300-3.200.800-4.700l-7.900-6.100C1 16.500 0 20.100 0 24s1 7.500 2.600 10.800z"/><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l7.900 6.100C12.400 13.700 17.700 9.500 24 9.500z"/></svg>Sign in with Google to save progress</button>
-      <label class="field" for="name"><span>Your name</span><input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
-      <button class="big two" id="bPlay">Play now<small>Finds a player, or a bot at your level after 5 seconds</small></button>
-      <button class="two" id="bHost">Play with friends<small>Teams of up to 4, by link</small></button>
+      <label class="field line" for="name"><span>Your name</span><input id="name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+      <h2>The islands</h2>
+      <div class="duo"><button class="big two" id="bBattle">Battleground<small>Last squad standing</small></button><button class="big two alt" id="bStory">Story<small id="storyNow">Twelve chapters</small></button></div>
+      <h2>The arena</h2>
+      <div class="duo"><button class="big two" id="bPlay">Play now<small>1v1, a player or a bot</small></button><button class="two" id="bHost">With friends<small>Teams of up to 4, by link</small></button></div>
       <fieldset id="levels"><legend>Play alone against bots</legend><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></fieldset>
       <details id="rules"><summary>Match rules <em id="rulesNow"></em></summary>
         <fieldset data-set="size"><legend>Players on each side</legend><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></fieldset>
@@ -71,7 +88,7 @@
         <fieldset data-set="free"><legend>Guns</legend><button data-v="0">Earn and buy</button><button data-v="1">Everything free</button></fieldset>
       </details>
       <form id="fJoin"><input id="codeIn" placeholder="Friend's code" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Friend's code"><button id="bJoin">Join</button></form>
-      <nav><button id="bCareer">Career</button><button id="bBoard">Leaderboard</button></nav>
+      <nav><button id="bLocker">Locker</button><button id="bCareer">Career</button><button id="bBoard">Leaderboard</button></nav>
       <nav><button id="bHow">Controls</button><button id="bSet">Settings</button><button id="bFull">Full screen</button></nav>
     </div>
 
@@ -81,6 +98,8 @@
       <p id="roomSay"></p>
       <div id="codeRow"><output id="roomCode"></output><button id="bCopy">Copy link</button><a class="btn" id="bWa" target="_blank" rel="noopener">WhatsApp</a></div>
       <input id="roomLink" readonly aria-label="Invite link" hidden>
+      <fieldset id="modes"><legend>What to play</legend><button data-m="arena">Arena</button><button data-m="battle">Battleground</button></fieldset>
+      <label class="field" id="isleRow" hidden><span>Island</span><select id="isleSel"></select></label>
       <fieldset id="sizes"><legend>Players on each side</legend><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></fieldset>
       <div id="teams"><div id="team0"></div><div id="team1"></div></div>
       <p id="roomRules"></p>
@@ -94,13 +113,20 @@
   </div>
 </main>
 
+<section id="drop" class="sheet" hidden aria-label="Battleground"><header><h2>Battleground</h2><button class="shut">Done</button></header><p>Jump from the plane, find a gun, stay inside the circle. The last squad standing wins. Bots fill every empty place.</p>
+  <fieldset id="squads"><legend>Your squad</legend><button data-v="1">Solo</button><button data-v="2">Duo</button><button data-v="4">Squad of 4</button></fieldset>
+  <fieldset id="tough"><legend>Bots</legend><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></fieldset>
+  <h3>Where to land</h3><div id="isles"></div>
+  <div class="row2"><button class="big" id="bDrop">Play with bots</button><button id="bDropFriends">Play with friends</button></div></section>
+<section id="tales" class="sheet" hidden aria-label="Story"><header><h2>Story</h2><button class="shut">Done</button></header><p>Somebody has stolen the flame of Assi Ghat. Follow it across twelve islands, or just wander.</p><div class="row2"><button class="big" id="bTale"></button><button id="bRoam">Walk around freely</button></div><div id="taleList"></div></section>
+<section id="locker" class="sheet" hidden aria-label="Locker"><header><h2>Locker</h2><button class="shut">Done</button></header><h3>Outfits</h3><div id="fits"></div><h3>Gun skins</h3><div id="skins"></div><p>Outfits show on the islands. Gun skins show everywhere. New ones open as your level goes up and as you finish the story.</p></section>
 <section id="shop" class="sheet" hidden aria-label="Buy menu"><header><h2>Buy</h2><b id="shopCash"></b><span id="shopTime"></span><button id="bShut">Done</button></header><div id="rack"></div></section>
-<section id="pause" class="sheet small" hidden><h2>Paused</h2><p>The match keeps running.</p><button class="big" id="bBack">Back to the fight</button><button id="bLayout" hidden>Move the buttons</button><button id="bMic2">Turn my mic on</button><div id="mutes"></div><button id="bSet2">Settings</button><button id="bHow2">Controls</button><button id="bQuit">Leave match</button></section>
+<section id="pause" class="sheet small" hidden><h2>Paused</h2><p>The match keeps running.</p><button class="big" id="bBack">Back to the fight</button><button id="bDropTale" hidden>Leave this chapter</button><button id="bLayout" hidden>Move the buttons</button><button id="bMic2">Turn my mic on</button><div id="mutes"></div><button id="bSet2">Settings</button><button id="bHow2">Controls</button><button id="bQuit">Leave match</button></section>
 <section id="settings" class="sheet" hidden><header><h2>Settings</h2><button class="shut">Done</button></header><div id="opts"></div></section>
 <section id="how" class="sheet" hidden><header><h2>Controls</h2><button class="shut">Done</button></header><div id="keys"></div></section>
 <section id="career" class="sheet" hidden><header><h2>Career</h2><button class="shut">Done</button></header><div id="careerBody"></div><div id="acct"><button id="bGoogle2" hidden>Sign in with Google</button><button id="bOut" hidden>Sign out</button><button id="bErase">Delete my progress</button><p id="acctSay"></p></div></section>
 <section id="ranks" class="sheet" hidden><header><h2>Leaderboard</h2><button class="shut">Done</button></header><fieldset id="tabs"><button data-b="league">League</button><button data-b="kills">Kills</button><button data-b="xp">Level</button></fieldset><div id="boardBody"></div></section>
-<section id="over" class="sheet" hidden><h2></h2><p id="overScore"></p><div id="gain"></div><div class="scroll"><table id="overTable"></table></div><div class="row2"><button class="big" id="bAgain">Play again</button><button id="bRoom" hidden>Back to the room</button><button id="bLeave">Back to menu</button></div><p id="overNote"></p></section>
+<section id="over" class="sheet" hidden><h2></h2><p id="overScore"></p><div id="gain"></div><div class="scroll"><table id="overTable"></table></div><div class="row2"><button class="big" id="bAgain">Play again</button><button id="bSee" hidden>Keep watching</button><button id="bRoom" hidden>Back to the room</button><button id="bLeave">Back to menu</button></div><p id="overNote"></p></section>
 <div id="board" hidden></div>
 <div id="turn" hidden><b>Turn your phone sideways</b></div>
 <div id="load"><div><h1 lang="hi">आमने सामने</h1><p>Building the town…</p></div></div>
