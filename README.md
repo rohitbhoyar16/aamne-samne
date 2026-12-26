@@ -15,7 +15,14 @@ Push to `main` and Netlify publishes it in about a minute. There is no build ste
 - `js/bot.js`: bots. Their skill runs from 0 to 1.
 - `js/account.js`: guest progress, Google sign-in, saving.
 - `js/audio.js`, `js/haptics.js`: sound and vibration. The recorded sounds are in `sfx/`.
-- `js/models.js`, `js/view.js`, `js/fx.js`, `js/textures.js`, `js/ui.js`: guns, fighters, effects, surfaces, menus.
+- `js/models.js`, `js/view.js`, `js/fx.js`, `js/textures.js`, `js/ui.js`: guns, fighters, effects, signs, menus.
+
+## How it looks
+- `js/post.js`: sunbeams, glow and the film colours. `LOOKS` sets the colours of each place, `GFX` what High, Medium and Low draw.
+- `js/surface.js`: plaster, stone, wood, metal, tiles, tarmac and ground, painted by the graphics card at load. `HOT` lists the paints that glow.
+- `js/mirror.js`: flat reflections, used by the sea, the pool and the wet stone. `js/sky.js`: one sky for everything.
+- `js/dress.js`: petals, weeds, oil lamps and lanterns in the arena. `js/land/scatter.js`: grass, flowers and stones on the islands.
+- If the game runs slowly, `ease_()` in `js/main.js` lowers the graphics, unless the player chose a setting.
 
 ## The islands: `public/js/land/`
 Nothing here is downloaded: the land, roads and buildings are worked out from fixed seeds, so every player gets the same world.

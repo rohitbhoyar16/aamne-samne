@@ -1,6 +1,7 @@
 // Guns, hands and the opponent, all assembled from simple shapes at load.
 import * as THREE from '../lib/three.module.min.js';
 import { ease, lerp, clamp, wrap, WEAPONS } from './config.js';
+import { glowing, HOT } from './surface.js';
 
 let K = 0x3b3d42, D = 0x24262a, S = 0x9aa3ab, B = 0xd9a441, W = 0x9c5f34, R = 0xe2341d, L = 0x54585f;
 const PLAIN = [K, D, S, B, W, R, L];
@@ -15,7 +16,7 @@ export class Kit { // collects coloured shapes into one geometry
   constructor() { this.p = []; this.n = []; this.c = []; }
   add(geo, color, x = 0, y = 0, z = 0, o = {}) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0)), new THREE.Vector3(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1));
-    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m), c = new THREE.Color(color);
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m), c = new THREE.Color(color).multiplyScalar(HOT[color] || 1);
     this.p.push(...g.attributes.position.array); this.n.push(...g.attributes.normal.array);
     for (let i = 0; i < g.attributes.position.count; i++) this.c.push(c.r, c.g, c.b);
     return this;
@@ -75,7 +76,7 @@ export function viewGun(id) {
   if (g.hold) { const [a, b, c] = g.hold; k.ball(.036, a - .006, b - .012, c, glove, { sx: 1.1, sy: .9, sz: 1.3 }).limb([a - .02, b - .03, c + .03], [a - .12, b - .13, c + .24], .035, glove, .042).limb([a - .1, b - .115, c + .2], [a - .28, b - .3, c + .56], .05, sleeve, .07).limb([a - .088, b - .1, c + .165], [a - .108, b - .122, c + .21], .049, cuff, .05); for (let i = 0; i < 3; i++) k.ball(.012, a + .03, b + .004, c - .026 + i * .024, glove); }
   const hands = new THREE.Mesh(k.geo(), skin); grp.add(hands); grp.userData = { ...g, gun };
   if (g.lens) { const l = new THREE.Mesh(new THREE.CircleGeometry(.017, 20), new THREE.MeshBasicMaterial({ color: 0x9fd4ff, transparent: true, opacity: .16 })); l.position.set(0, .078, .03); grp.add(l); }
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(.0011, 12), new THREE.MeshBasicMaterial({ color: 0xff3b22, depthTest: false, transparent: true })); dot.position.set(0, g.sight, -.05); dot.renderOrder = 5; dot.visible = !!g.stock && !['dhamaka', 'garud', 'dunali', 'agni'].includes(id); grp.add(dot);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(.0011, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, .5, .2), depthTest: false, transparent: true })); dot.position.set(0, g.sight, -.05); dot.renderOrder = 5; dot.visible = !!g.stock && !['dhamaka', 'garud', 'dunali', 'agni'].includes(id); grp.add(dot);
   return grp;
 }
 
@@ -84,7 +85,7 @@ const push = (mat, amt) => { mat.onBeforeCompile = s => { s.vertexShader = s.ver
 export class Body {
   // look: an outfit for the islands. Without one you get the red or blue of the arena.
   constructor(scene, foe = true, look = null) { const color = look ? look.vest : foe ? 0xe2341d : 0x2f7fe0; this.foe = foe; this.look = look;
-    const main = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, emissive: look ? 0 : foe ? 0x331008 : 0x081833, emissiveIntensity: .5 }), line = push(new THREE.MeshBasicMaterial({ color: foe ? 0xff2a12 : 0x5fb4ff, side: THREE.BackSide, fog: false }), .014);
+    const main = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, emissive: look ? 0 : foe ? 0x331008 : 0x081833, emissiveIntensity: .5 }), line = push(new THREE.MeshBasicMaterial({ color: new THREE.Color(foe ? 0xff2a12 : 0x5fb4ff).multiplyScalar(foe ? 1.5 : 1.25), side: THREE.BackSide, fog: false }), .014);
     this.line = line; this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; scene.add(this.root);
     const mesh = (k, parent, shadow = true) => { const g = k.geo(), m = new THREE.Mesh(g, main), o = new THREE.Mesh(g, line); m.castShadow = shadow; if (!look || look.line) m.add(o); parent.add(m); return m; };
     const cloth = look ? look.cloth : 0x3a4656, vest = color, gold = look ? look.gold : 0xffb11f, dark = look ? look.dark : 0x20242b, skin = look?.skin || 0xa8714a, trouser = look?.legs ?? cloth, hands = look ? skin : dark;
@@ -107,7 +108,7 @@ export class Body {
   tag(name) { // a teammate's name over their head
     if (this.label) { this.root.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose(); this.label = null; } if (!name) return;
     const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d'); g.font = '600 38px Khand,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = 'rgba(8,28,58,.9)'; g.strokeText(name, 128, 30, 244); g.fillStyle = '#bfe2ff'; g.fillText(name, 128, 30, 244);
-    const l = this.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, fog: false })); l.scale.set(1.15, .25, 1); l.position.y = 2.12; l.renderOrder = 8; this.root.add(l);
+    const l = this.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(1.5, 1.5, 1.5), transparent: true, depthTest: false, fog: false })); l.scale.set(1.15, .25, 1); l.position.y = 2.12; l.renderOrder = 8; this.root.add(l);
   }
   hold(id, sk = this.skin) { if (id === this.gunId && sk === this.skin) return; this.skin = sk; this.gunId = id; if (this.gun) this.aim.remove(this.gun); if (this.arms) this.arms.visible = !!id; if (this.idle) this.idle.visible = !id; if (!id) { this.gun = null; return; } this.gun = gunMesh(id, sk); this.gun.scale.setScalar(1.12); this.gun.position.set(.09, .0, guns[id].stock ? -.32 : guns[id].hold ? -.42 : -.4); if (!guns[id].hold && !guns[id].stock) this.gun.rotation.x = id === 'khanjar' ? 0 : .9; this.aim.add(this.gun); }
   muzzle(v) { if (!this.gun) return v; v.set(0, .015, guns[this.gunId].tip); return this.gun.localToWorld(v); }
@@ -163,7 +164,7 @@ function headOf(l, skin) {
 export function bareArms(b, look) { // arms hanging at the sides, for people without a gun
   const g = new THREE.Group(); g.position.y = .32; b.up.add(g); for (const s of [-1, 1]) { const a = new THREE.Mesh(new Kit().limb([0, 0, 0], [s * .05, -.26, .01], .055, look.sleeve ?? look.vest, .045).limb([s * .05, -.26, .01], [s * .04, -.5, -.05], .043, look.skin || 0xa8714a, .034).ball(.042, s * .04, -.54, -.06, look.skin || 0xa8714a).geo(), b.torso.material); a.position.x = s * .235; a.castShadow = true; g.add(a); } b.idle = g; b.arms.visible = false; return b;
 }
-export const partMat = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+export const partMat = (gloss = .75, metal = 0) => glowing(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: gloss, metalness: metal }));
 
 export function fistModel() { const k = new Kit(), g = 0x2a2d33; k.ball(.043, 0, 0, 0, g, { sx: 1.1, sy: .95, sz: 1.2 }).limb([0, -.01, .04], [-.05, -.08, .3], .038, g, .045).limb([-.045, -.07, .26], [-.13, -.2, .62], .052, 0x2f6fb4, .072).limb([-.04, -.062, .22], [-.05, -.075, .275], .051, R, .052); for (let i = 0; i < 4; i++) k.ball(.015, -.03 + i * .02, .004, -.045, g); return new THREE.Mesh(k.geo(), skin); }
 export function droneModel() {
@@ -171,5 +172,5 @@ export function droneModel() {
   for (const x of [-1, 1]) for (const z of [-1, 1]) { k.limb([x * .15, .02, z * .1], [x * .42, .05, z * .34], .022, 0x2b2e35).tube(.035, .07, x * .42, .08, z * .34, 0x2b2e35, { rx: Math.PI / 2 }); const r = new THREE.Mesh(new THREE.CircleGeometry(.22, 20), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.set(x * .42, .125, z * .34); g.add(r); g.rotors.push(r); }
   k.limb([0, -.05, 0], [0, -.2, 0], .008, 0x6b4527).ball(.17, 0, -.36, 0, 0xc9a24d, { sy: 1.1 }).ball(.07, 0, -.19, 0, 0xc9a24d); const m = new THREE.Mesh(k.geo(), gunMat.clone()); m.material.metalness = .1; m.material.roughness = .6; m.castShadow = true; g.add(m);
   const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.font = '700 56px Khand,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#7a1410'; q.fillText('₹', 32, 36); const t = new THREE.CanvasTexture(c); for (const a of [0, Math.PI]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(.2, .2), new THREE.MeshBasicMaterial({ map: t, transparent: true })); p.position.set(0, -.36, Math.cos(a) * .178); p.rotation.y = a; g.add(p); }
-  const l = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 })); l.position.set(0, .14, .1); g.add(l); g.light = l; g.visible = false; g.scale.setScalar(1.25); return g;
+  const l = new THREE.Mesh(new THREE.SphereGeometry(.03, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, .5, .2) })); l.position.set(0, .14, .1); g.add(l); g.light = l; g.visible = false; g.scale.setScalar(1.25); return g;
 }

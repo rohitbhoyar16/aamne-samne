@@ -2,7 +2,12 @@
 import * as THREE from '../lib/three.module.min.js';
 import { TUNE, WEAPONS, RULES, BOT_NAMES, clamp, lerp, ease, wrap, dronePos } from './config.js';
 import { world, sees, ray } from './physics.js';
-import { buildMap, SUN } from './map.js';
+import { buildMap, SUN, HALF, SKYU, POOL, mirrors, wetT } from './map.js';
+import { Post } from './post.js';
+import { bakeSurfaces } from './surface.js';
+import { skyLight } from './sky.js';
+import { FAINT } from './mirror.js';
+import { dress } from './dress.js';
 import { buildGuns, gunMesh, guns, Body, SKINS } from './models.js';
 import { Effects } from './fx.js';
 import { Hands } from './view.js';
@@ -26,25 +31,33 @@ const { $, set, save, el } = ui;
 
 const no3d = () => { $('load').querySelector('p').textContent = 'This browser cannot show 3D graphics. Try Chrome, Edge or Safari, or turn on hardware acceleration in its settings.'; };
 const canvas = $('view'); let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: set.quality !== 'low', powerPreference: 'high-performance' }); } catch (e) { no3d(); throw e; }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { no3d(); throw e; }
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(TUNE.fov, 1, .05, 700), pools = { foe: [], mate: [] }, bodies = new Map();
-let map, fx, hands, sun, input, match = null, hub = null, voice = null, paused = false, scale = 1, waiting = null, room = null, last0 = null;
+const post = new Post(renderer); const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(TUNE.fov, 1, .05, 700), pools = { foe: [], mate: [] }, bodies = new Map();
+let map, extras, fx, hands, sun, input, match = null, hub = null, voice = null, paused = false, scale = 1, waiting = null, room = null, last0 = null;
 
 function build() {
-  map = buildMap(scene);
-  scene.add(new THREE.HemisphereLight(0xc4e0ff, 0xe0a878, 1.55)); sun = new THREE.DirectionalLight(0xffe0b0, 3.5); sun.position.copy(SUN); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 36, bottom: -36, near: 1, far: 140 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .045; scene.add(sun);
-  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.background = new THREE.Color(0x8fc0e8); const pl = (c, i, x, y, z, s) => { const m = new THREE.Mesh(new THREE.SphereGeometry(s, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(x, y, z); es.add(m); }; pl(0xffdfae, 9, 5, 6, 3, 1.6); pl(0xd9a070, 1, 0, -11, 0, 9); pl(0xffffff, 2.4, -6, 4, -5, 1.8); const env = pm.fromScene(es, .03).texture;
+  bakeSurfaces(renderer, set.quality); map = buildMap(scene); extras = dress(scene, HALF, POOL); cam.layers.enable(FAINT);
+  scene.add(new THREE.HemisphereLight(0xbcd6f6, 0xe0a070, .62)); sun = new THREE.DirectionalLight(0xffdcab, 4.3); sun.position.copy(SUN); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 36, bottom: -36, near: 1, far: 140 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .045; scene.add(sun);
+  canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { const e = skyLight(renderer, SKYU, 0xa87852); scene.environment = e; hands.scene.environment = e; if (match?.land) { match.land.lit = null; match.land.mood(match.land.dusk ? 'dusk' : 'day'); } stale(); }, 60)); // some phones drop the picture when you switch apps
+  const env = skyLight(renderer, SKYU, 0xa87852); scene.environment = env; scene.environmentIntensity = .62;
   buildGuns(); hands = new Hands(env); fx = new Effects(scene); icons(); ui.buildTools(); ui.buildShop(buy); ui.buildSettings(applySetting); ui.buildKeys(); quality(); resize();
 }
 function icons() { // side views of each gun for the buy menu
   const s = new THREE.Scene(), w = 480, h = 170; s.add(new THREE.HemisphereLight(0xffffff, 0xb08a66, 2.6)); const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 3, 1); s.add(l); renderer.setPixelRatio(1); renderer.setSize(w, h, false); renderer.setClearColor(0, 0);
   for (const id of Object.keys(guns)) { const g = gunMesh(id); g.geometry.computeBoundingBox(); const b = g.geometry.boundingBox, c = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 5), dz = b.max.z - b.min.z, dy = b.max.y - b.min.y, k = Math.max(dz / w, dy / h) * .54; c.left = -w * k; c.right = w * k; c.top = h * k; c.bottom = -h * k; c.updateProjectionMatrix(); const cy = (b.max.y + b.min.y) / 2, cz = (b.max.z + b.min.z) / 2; c.position.set(2, cy, cz); c.lookAt(0, cy, cz); s.add(g); renderer.clear(); renderer.render(s, c); ui.icons[id] = canvas.toDataURL(); s.remove(g); } renderer.setClearColor(0, 1);
 }
-function quality() { if (match?.roam) { match.land.quality(set.quality); match.tier = set.quality; renderer.shadowMap.autoUpdate = !!match.land.q.shadow; scale = 1; resize(); return; } const q = set.quality, n = q === 'high' ? 4096 : q === 'medium' ? 2048 : 1536; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; } renderer.shadowMap.autoUpdate = q === 'high'; renderer.shadowMap.needsUpdate = true; scale = 1; resize(); }
-function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, set.quality === 'high' ? 2 : set.quality === 'medium' ? 1.25 : 1) * scale); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (hands) { hands.cam.aspect = w / h; hands.cam.updateProjectionMatrix(); } match?.resize?.(); $('turn').hidden = !(touch && (match || layout.editing) && h > w); place(); }
+function quality() { post.quality(set.quality); if (rigged) bakeSurfaces(renderer, set.quality); rigged = true; if (match?.roam) { match.land.quality(set.quality); match.tier = set.quality; renderer.shadowMap.autoUpdate = !!match.land.q.shadow; scale = 1; resize(); return; } const q = set.quality, n = q === 'high' ? 4096 : q === 'medium' ? 2048 : 1536; if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; } renderer.shadowMap.autoUpdate = q === 'high'; renderer.shadowMap.needsUpdate = true; scale = 1; resize(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(post.ratio(w, h, Math.min(devicePixelRatio || 1, set.quality === 'high' ? 2 : set.quality === 'medium' ? 1.25 : 1)) * scale); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); if (hands) { hands.cam.aspect = w / h; hands.cam.updateProjectionMatrix(); } match?.resize?.(); $('turn').hidden = !(touch && (match || layout.editing) && h > w); place(); }
 addEventListener('resize', resize);
-function applySetting(k) { if (k === 'layout') { moveButtons(); return; } if (k === 'quality') quality(); if (k === 'vol') snd.setVolume(set.vol); if (k === 'voiceVol') voice?.volume(set.voiceVol); }
+// One picture of the square: reflections first, then the world, then the light and the film grade
+const DIR = SUN.clone().normalize(), fr = new THREE.Frustum(), fm = new THREE.Matrix4(), pit = new THREE.Box3(new THREE.Vector3(-5.2, POOL - .05, -3.2), new THREE.Vector3(5.2, POOL + .05, 3.2)); let shots = 0, rigged = false;
+function shoot(show, dt) {
+  const q = set.quality, t = performance.now() / 1000; wetT.value = t % 3000; shots++; extras.update(t);
+  if (q === 'low' || !post.ok) { mirrors.lane.free(); mirrors.pool.free(); } else { cam.updateMatrixWorld(); fr.setFromProjectionMatrix(fm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const k = q === 'high' ? .6 : .38, w = canvas.width * k, h = canvas.height * k; for (const m of [mirrors.lane, mirrors.pool]) m.size(w, h, 0); const see = fr.intersectsBox(pit); if (q === 'high' || shots % 2 || !see) mirrors.lane.draw(renderer, scene, cam, [map.pool], .012); if (see && (q === 'high' || !(shots % 2) || !mirrors.pool.on.value)) mirrors.pool.draw(renderer, scene, cam, [map.pool], .004); }
+  post.toward('arena', dt); post.draw(scene, cam, show ? hands : null, { sun, dir: DIR, reach: 62, dens: .023, base: .5, fall: .09, ray: 1, t });
+}
+function applySetting(k) { if (k === 'layout') { moveButtons(); return; } if (k === 'quality') { set.own = set.quality; save(); quality(); } if (k === 'vol') snd.setVolume(set.vol); if (k === 'voiceVol') voice?.volume(set.voiceVol); }
 
 // ---- what the match reports back ----
 const eyeOf = f => ({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }), tmp = new THREE.Vector3(), dir = new THREE.Vector3(), near = f => Math.hypot(f.pos.x - match.me.pos.x, f.pos.z - match.me.pos.z);
@@ -183,7 +196,7 @@ function pump(dt, send) { if (!hub) return; netAcc += dt; const g = 1 / (match ?
 let lit = 1, frames = 0, fpsT = 0, fps = 60, slowFor = 0, seenT = 0, seen = [], menuT = 0;
 function draw(dt) {
   const m = match; if (m?.roam) { m.draw(m.mode === 'story' && paused ? 0 : dt); return; }
-  if (!m) { if (!bigReady()) paintBig(touch ? 2 : 4); menuT += dt * .045; const a = menuT + 2.5, off = innerWidth > 760 || innerWidth > innerHeight ? .5 : 0; cam.position.set(Math.cos(a) * 15.5, 7.6 + Math.sin(menuT * 1.7) * 1.2, Math.sin(a) * 10.5); cam.lookAt(0, .8, 0); cam.fov = 56; cam.setViewOffset(innerWidth, innerHeight, -Math.min(440, innerWidth) * off, off ? 0 : innerHeight * .28, innerWidth, innerHeight); cam.updateProjectionMatrix(); renderer.clear(); renderer.render(scene, cam); return; }
+  if (!m) { if (!bigReady()) paintBig(touch ? 2 : 4); menuT += dt * .045; const a = menuT + 2.5, off = innerWidth > 760 || innerWidth > innerHeight ? .5 : 0; cam.position.set(Math.cos(a) * 15.5, 7.6 + Math.sin(menuT * 1.7) * 1.2, Math.sin(a) * 10.5); cam.lookAt(0, .8, 0); cam.fov = 56; cam.setViewOffset(innerWidth, innerHeight, -Math.min(440, innerWidth) * off, off ? 0 : innerHeight * .28, innerWidth, innerHeight); cam.updateProjectionMatrix(); shoot(false, dt); return; }
   if (cam.view) cam.clearViewOffset(); const me = m.me, w = me.w, eye = me.eye(), k = acc; shake = Math.max(0, shake - dt * 5); dip = Math.max(0, dip - dt * 6); lowT = Math.max(0, lowT - dt * 2.2); nearCd -= dt;
   let yaw = me.yaw + me.punch.y, pitch = clamp(me.pitch + me.punch.p, -1.54, 1.54), roll = 0; cam.position.set(eye.x + me.vel.x * k * (me.alive ? 1 : 0), eye.y + me.smooth - Math.sin(dip * 3.14) * .022, eye.z + me.vel.z * k * (me.alive ? 1 : 0));
   if (!me.alive && deadT) {
@@ -195,7 +208,7 @@ function draw(dt) {
   const base = 2 * Math.atan(Math.tan(set.fov * Math.PI / 360) / (16 / 9)) * 180 / Math.PI, z = lerp(1, w.zoom || 1, me.ads), dash = me.dash > 0 ? 5 : 0; cam.fov = lerp(cam.fov, 2 * Math.atan(Math.tan(base * Math.PI / 360) / z) * 180 / Math.PI + dash, ease(40, dt)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   for (const f of m.all) { const b = bodies.get(f.id); if (!b) continue; const vis = m.phase.p !== 'wait' && f !== spec && f.pos.y > -40; b.root.visible = b.shade.visible = vis; if (!vis) continue; b.hold(f.cur === 'haath' ? 'khanjar' : f.cur); b.update({ x: f.pos.x, y: f.pos.y, z: f.pos.z, yaw: f.yaw, pitch: f.pitch, crouch: f.crouch, vx: f.vel.x, vz: f.vel.z, ground: f.ground, alive: f.alive || m.phase.p === 'over', reload: !!f.reload }, dt); }
   const sd = SUN.clone().normalize(), inSun = !ray(cam.position, sd, 60); lit = lerp(lit, inSun ? 1 : .18, ease(7, dt)); hands.update(me, dt, lit);
-  renderer.clear(); renderer.render(scene, cam); if (!spec) { renderer.clearDepth(); renderer.render(hands.scene, hands.cam); }
+  shoot(!spec, dt);
   cam.getWorldDirection(dir); snd.listen(cam.position, dir);
   seenT -= dt; if (seenT <= 0) { seenT = .1; const eyes = [me, ...m.mates].filter(f => f.alive); seen = m.foes.filter(f => { if (!f.alive) return false; const fe = f.eye(), lo = { x: fe.x, y: f.pos.y + .8, z: fe.z }; return eyes.some(q => { if (q === me && blind > 0) return false; const e = q.eye(), a = Math.abs(wrap(Math.atan2(-(fe.x - e.x), -(fe.z - e.z)) - q.yaw)); return a < .95 && (sees(e, fe) || sees(e, lo)); }); }); ui.minimap(m, seen); }
   if (touch) { input.calm = 1; for (const f of seen) { const dy = Math.abs(wrap(Math.atan2(-(f.pos.x - eye.x), -(f.pos.z - eye.z)) - yaw)), dd = Math.hypot(f.pos.x - eye.x, f.pos.z - eye.z); if (dy * dd < .55) input.calm = .5; } }
@@ -204,9 +217,14 @@ function draw(dt) {
   if (m.phase.p === 'buy' && m.left() < 3.05 && Math.ceil(m.left()) !== beep) { beep = Math.ceil(m.left()); if (beep) snd.play('tick', null, { gain: .4, wet: 0 }); } if (m.phase.p !== 'buy') beep = 0;
 }
 let last = performance.now();
+// Too slow for this machine: draw fewer pixels first, then step the graphics down unless the player chose them
+let fps0 = 0, saver = false;
+function ease_() { if (saver) return; const at30 = f => Math.abs(f - 30) < 1.5; if (scale === 1) fps0 = fps; else if (at30(fps) && at30(fps0)) { saver = true; scale = 1; resize(); return; } // a battery saver holds the screen at 30, fewer pixels will not help
+  const next = { high: 'medium', medium: 'low' }[set.quality]; if (next && set.own !== set.quality && scale < .72) { set.quality = next; save(); quality(); document.querySelectorAll('#opts button').forEach(b => { if (['high', 'medium', 'low'].includes(b.v)) b.setAttribute('aria-pressed', b.v === next); }); note_(next); } else if (scale > .55) { scale -= .15; resize(); } }
+const note_ = q => { ui.pop(`Graphics set to ${q === 'low' ? 'Low' : 'Medium'} to keep the game smooth`); };
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; const dt = clamp(raw, 0, .1); if (match) update(dt); else pump(dt, () => hub.tick()); if (!loading) draw(dt);
-  frames++; fpsT += raw; if (fpsT >= .5) { fps = frames / fpsT; frames = 0; fpsT = 0; $('wire').textContent = set.fps && match ? `${Math.round(fps)} fps${hub ? `\n${Math.round(hub.host ? Math.max(0, ...[...hub.sessions.values()].map(s => s.rtt)) : hub.rtt(0))} ms` : ''}` : ''; if (match && !document.hidden) { slowFor = fps < 48 ? slowFor + 1 : Math.max(0, slowFor - 1); if (slowFor > 5 && scale > .55) { scale -= .15; slowFor = 0; resize(); } } }
+  frames++; fpsT += raw; if (fpsT >= .5) { fps = frames / fpsT; frames = 0; fpsT = 0; $('wire').textContent = set.fps && match ? `${Math.round(fps)} fps${hub ? `\n${Math.round(hub.host ? Math.max(0, ...[...hub.sessions.values()].map(s => s.rtt)) : hub.rtt(0))} ms` : ''}` : ''; if (match && !document.hidden && fps > 1.6) { slowFor = fps < 48 ? slowFor + 1 : Math.max(0, slowFor - 1); if (slowFor > 5) { slowFor = 0; ease_(); } } }
 }
 // Browsers freeze hidden tabs. A small worker keeps the match and the connection alive when you switch away.
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); w.onmessage = () => { if (!document.hidden || !match && !hub) return; const t = performance.now(), dt = clamp((t - last) / 1000, 0, .1); last = t; if (match) update(dt); else pump(dt, () => hub.tick()); }; } catch {}
@@ -271,7 +289,7 @@ async function join(c) {
 function backToRoom() { hub.locked = false; hub.on.event = pre; hub.on.state = null; hub.emit('lb', { rules: room.rules, back: 1 }); stop(); teams(); }
 
 // ---- the islands ----
-let loading = false; const ISLE = { renderer, get hands() { return hands; }, snd, ui, get input() { return input; }, touch, set, save, buzz, go, paused: () => paused, heard, room: d => hooks.room(d), battleOver, taleDone };
+let loading = false; const ISLE = { renderer, post, get hands() { return hands; }, snd, ui, get input() { return input; }, touch, set, save, buzz, go, paused: () => paused, heard, room: d => hooks.room(d), battleOver, taleDone };
 // Buttons that mean something else out there
 function labels(on) { document.body.classList.toggle('roam', on); layout.isle = on; $('tUse').textContent = on ? 'Use' : 'Dash'; for (const [k, a, b] of [['KeyB', 'Buy', 'Map'], ['KeyX', 'Punch', 'Punch'], ['jump', 'Jump', 'Jump'], ['crouch', 'Crouch', 'Crouch'], ['KeyE', 'Smoke', 'Smoke'], ['KeyQ', 'Flash', 'Flash']]) { const q = document.querySelector(`#touch [data-t=${k}]`); q.textContent = on ? b : a; delete q.dataset.n; } if (!on) document.body.classList.remove('playing'); ui.freshHud(); place(); }
 function enter(text, make) {
@@ -331,5 +349,5 @@ let invite = '';
 input = new Input(canvas, set, act); input.look = (dy, dp) => { if (match?.roam) { match.look(dy, dp); return; } if (!match || paused || !match.me.alive) return; const m = match.me, z = lerp(1, set.adsSens / (m.w.zoom || 1), m.ads), k = set.sens * z * (touch ? 1.6 : 1); m.yaw = wrap(m.yaw + dy * k); m.pitch = clamp(m.pitch + dp * k, -1.5, 1.5); hands.sway(dy * k, -dp * k); };
 input.pads($('touch'));
 const signedIn = /access_token|error=/.test(location.hash);
-setTimeout(() => { try { build(); wire(); syncRules(); card(); map.gates.visible = false; $('load').style.opacity = 0; $('load').style.pointerEvents = 'none'; setTimeout(() => $('load').remove(), 500); last = performance.now(); requestAnimationFrame(frame); window.__game = { get match() { return match; }, get hub() { return hub; }, get voice() { return voice; }, get room() { return room; }, input, set, cam, start, tick, update, draw, bodies, fx, renderer, acct, alone, battle, tale, ISLE }; } catch (e) { console.error(e); no3d(); } }, 40);
+setTimeout(() => { try { build(); wire(); syncRules(); card(); map.gates.visible = false; $('load').style.opacity = 0; $('load').style.pointerEvents = 'none'; setTimeout(() => $('load').remove(), 500); last = performance.now(); requestAnimationFrame(frame); window.__game = { get match() { return match; }, get hub() { return hub; }, get voice() { return voice; }, get room() { return room; }, input, set, cam, start, tick, update, draw, bodies, fx, renderer, acct, alone, battle, tale, ISLE, post, quality }; } catch (e) { console.error(e); no3d(); } }, 40);
 acct.start(() => { const go = () => { card(); if (acct.me.note) note(acct.me.note); if (acct.me.user) { $('name').value = $('name2').value = set.name; if (signedIn) career(); } }; $('load') ? setTimeout(go, 700) : go(); });

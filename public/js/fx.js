@@ -4,6 +4,7 @@ import { ray, world } from './physics.js';
 import { glow, hole } from './textures.js';
 import { lerp, clamp, dronePos, DRONES } from './config.js';
 import { droneModel } from './models.js';
+const lit = (c, k) => new THREE.Color(c).multiplyScalar(k); // brighter than white, so it glows
 
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ONE = new THREE.Vector3(1, 1, 1), COL = new THREE.Color(), E3 = new THREE.Euler(), SC = new THREE.Vector3();
 const DUST = { plaster: 0xe9dcc4, stone: 0xd8b48a, pave: 0xd8b48a, wood: 0xb98a55, metal: 0xffc35a, sack: 0xcfb98f, clay: 0xc46a40, glass: 0xcfe8f5, cloth: 0xf0e0d0, petal: 0xffb020, gate: 0xffb070 };
@@ -13,12 +14,12 @@ const BITS = { wood: [[.5, .05, .11], 16, 3.4], stone: [[.24, .2, .22], 18, 2.6]
 export class Effects {
   constructor(scene) {
     this.scene = scene;
-    this.tracers = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(.018, .018, 1), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 1 }; }); this.ti = 0;
+    this.tracers = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(.018, .018, 1), new THREE.MeshBasicMaterial({ color: lit(0xffd890, 5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 1 }; }); this.ti = 0;
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(.16, .16), new THREE.MeshBasicMaterial({ map: hole(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 80); this.holes.count = 0; this.holes.frustumCulled = false; this.hi = 0; scene.add(this.holes);
     this.N = 220; this.dust = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(.05), new THREE.MeshLambertMaterial(), this.N); this.dust.frustumCulled = false; this.ps = Array.from({ length: this.N }, () => ({ l: 0 })); this.pi = 0; scene.add(this.dust);
     for (let i = 0; i < this.N; i++) { this.dust.setMatrixAt(i, M.makeScale(0, 0, 0)); this.dust.setColorAt(i, COL.set(0xffffff)); }
     const star = glow('rgba(255,250,225,1)', 'rgba(255,150,40,0)', true); this.starTex = star;
-    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: star, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.flash.visible = false; scene.add(this.flash); this.ft = 0;
+    this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: star, color: lit(0xffe2b0, 4.5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.flash.visible = false; scene.add(this.flash); this.ft = 0;
     this.lamp = new THREE.PointLight(0xffc070, 0, 9, 1.6); scene.add(this.lamp);
     this.pop = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.pop.visible = false; scene.add(this.pop); this.popT = 0;
     this.D = 300; this.bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), this.D); this.bits.frustumCulled = false; this.bits.castShadow = false; this.bs = Array.from({ length: this.D }, () => ({ l: 0 })); this.bi = 0; for (let i = 0; i < this.D; i++) { this.bits.setMatrixAt(i, M.makeScale(0, 0, 0)); this.bits.setColorAt(i, COL.set(0xffffff)); } scene.add(this.bits);
@@ -30,9 +31,9 @@ export class Effects {
     this.potGeo = new THREE.SphereGeometry(.075, 12, 8);
     // beacon in the well
     const b = this.beacon = new THREE.Group(); b.position.set(0, -1.18, 0);
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(.16, .3, 14, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffa62b, transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.position.y = 7.6;
-    this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,214,120,1)', 'rgba(255,120,20,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.flame.position.y = .95; this.flame.scale.set(.9, 1.3, 1);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(2.45, 2.6, 56), new THREE.MeshBasicMaterial({ color: 0xffb53d, transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false, fog: false })); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = -.28;
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(.16, .3, 14, 20, 1, true), new THREE.MeshBasicMaterial({ color: lit(0xffa62b, 1.15), transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.beam.position.y = 7.6;
+    this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,214,120,1)', 'rgba(255,120,20,0)'), color: lit(0xffffff, 4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); this.flame.position.y = .95; this.flame.scale.set(.9, 1.3, 1);
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(2.45, 2.6, 56), new THREE.MeshBasicMaterial({ color: lit(0xffb53d, 2), transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false, fog: false })); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = -.28;
     b.add(this.beam, this.flame, this.ring); b.visible = false; scene.add(b); this.time = 0;
   }
   clear() { for (const n of this.nades) this.scene.remove(n.m); this.nades = []; for (const c of this.clouds) this.scene.remove(c.m); this.clouds = []; world.smokes.length = 0; this.holes.count = 0; this.hi = 0; this.holeOf = []; this.beacon.visible = false; for (const b of this.bs) if (b.l > 0) b.l = .001; for (const d of this.drones) d.visible = false; }
@@ -54,7 +55,7 @@ export class Effects {
     this.bits.instanceColor.needsUpdate = true; for (let i = 0; i < 5; i++) this.puff({ x: lerp(b.x0, b.x1, Math.random()), y: lerp(b.y0, b.y1, Math.random()), z: lerp(b.z0, b.z1, Math.random()) }, { x: 0, y: .4, z: 0 }, DUST[rec.kind] || DUST.wood, 4, 2, 1.7);
     let any = false; this.holeOf.forEach((o, i) => { if (o === rec.id) { this.holes.setMatrixAt(i, M.makeScale(0, 0, 0)); this.holeOf[i] = -1; any = true; } }); if (any) this.holes.instanceMatrix.needsUpdate = true;
   }
-  boom(p, size = 1) { this.pop.position.set(p.x, p.y, p.z); this.popT = 1; this.pop.material.color.set(0xffb060); this.lamp.position.copy(this.pop.position); this.lamp.intensity = 90 * size; this.puff(p, { x: 0, y: .8, z: 0 }, 0xff9a2e, 22, 8 * size, 2.4); this.puff(p, { x: 0, y: .6, z: 0 }, 0x4a4440, 20, 5 * size, 3); }
+  boom(p, size = 1) { this.pop.position.set(p.x, p.y, p.z); this.popT = 1; this.pop.material.color.set(0xffa050).multiplyScalar(5); this.lamp.position.copy(this.pop.position); this.lamp.intensity = 90 * size; this.puff(p, { x: 0, y: .8, z: 0 }, 0xff9a2e, 22, 8 * size, 2.4); this.puff(p, { x: 0, y: .6, z: 0 }, 0x4a4440, 20, 5 * size, 3); }
   fly(round, t, alive, dt) { this.drones.forEach((d, k) => { const p = alive[k] ? dronePos(k, round, t) : null; d.visible = !!p; if (!p) return; d.position.set(p.x, p.y, p.z); d.rotation.set(p.tilt, p.yaw, p.tilt * .7); for (const r of d.rotors) r.rotation.z += dt * 50; d.light.visible = t % .5 < .25; }); }
   blood(p, head) { this.puff(p, { x: 0, y: .3, z: 0 }, head ? 0xffc62e : 0xff5a3c, head ? 14 : 7, 3, head ? 1.2 : .8); }
   // Both players run the same throw through the same boxes, so it lands in the same place for each of them.
@@ -74,7 +75,7 @@ export class Effects {
       while (n.acc >= h) {
         n.acc -= h; n.t += h; n.v.y -= 12 * h; const sp = Math.hypot(n.v.x, n.v.y, n.v.z);
         if (sp > .05) { const d = { x: n.v.x / sp, y: n.v.y / sp, z: n.v.z / sp }, r = ray(n.p, d, sp * h + .001, .07); if (r) { const dot = n.v.x * r.n.x + n.v.y * r.n.y + n.v.z * r.n.z; n.p.x += d.x * (r.t - .002); n.p.y += d.y * (r.t - .002); n.p.z += d.z * (r.t - .002); n.v.x = (n.v.x - 1.42 * dot * r.n.x) * .72; n.v.y = (n.v.y - 1.42 * dot * r.n.y) * .72; n.v.z = (n.v.z - 1.42 * dot * r.n.z) * .72; if (Math.abs(dot) > 1.2) onBounce(n.p); n.floor = r.n.y > .5; if (n.floor) n.bounced++; } else { n.p.x += n.v.x * h; n.p.y += n.v.y * h; n.p.z += n.v.z * h; } }
-        if (n.t >= (n.kind === 'flash' ? 1.05 : 2.4) || (n.kind === 'smoke' && n.t > .35 && n.bounced)) { this.scene.remove(n.m); this.nades.splice(this.nades.indexOf(n), 1); if (n.kind === 'smoke') this.smoke(n.p); else { this.pop.material.color.set(0xffffff); this.pop.position.set(n.p.x, n.p.y, n.p.z); this.popT = 1; this.lamp.position.copy(this.pop.position); this.lamp.intensity = 60; } onPop(n); break; }
+        if (n.t >= (n.kind === 'flash' ? 1.05 : 2.4) || (n.kind === 'smoke' && n.t > .35 && n.bounced)) { this.scene.remove(n.m); this.nades.splice(this.nades.indexOf(n), 1); if (n.kind === 'smoke') this.smoke(n.p); else { this.pop.material.color.setRGB(4, 4, 4); this.pop.position.set(n.p.x, n.p.y, n.p.z); this.popT = 1; this.lamp.position.copy(this.pop.position); this.lamp.intensity = 60; } onPop(n); break; }
       }
       n.m.position.set(n.p.x, n.p.y, n.p.z);
     }

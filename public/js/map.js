@@ -3,7 +3,10 @@
 import * as THREE from '../lib/three.module.min.js';
 import { rng } from './config.js';
 import { world, solid } from './physics.js';
-import { surfaces, signSheet, rangoli } from './textures.js';
+import { signSheet, rangoli } from './textures.js';
+import { SURF, pbr, peel } from './surface.js';
+import { skyU, skyDome } from './sky.js';
+import { Mirror } from './mirror.js';
 
 const C = {
   blue: 0x74b0ea, deep: 0x3f80cc, pale: 0xbadcf6, white: 0xfbf3e4, ochre: 0xf2b65c, pink: 0xeb9a8b, sand: 0xf0c491, sandD: 0xd9a873,
@@ -334,21 +337,9 @@ function town() {
   both(() => { door(-15.6, 17.98, [0, -1], C.deep); door(-5.2, 17.98, [0, -1], C.green); sign(2, 2.6 - .1, 2.6 + .5, 17.95, [0, -1], 2.2); sign(5, -8.4, 3, 17.95, [0, -1], 2.4); door(5.2, 17.98, [0, -1], C.red); door(-27.98, 10, [1, 0], C.green); door(-27.98, -4, [1, 0], C.red); sign(1, -27.95, 3.1, 3.4, [1, 0], 2.6); door(-23, 17.98, [0, -1], C.red); door(-23.4, -17.98, [0, 1], C.deep); });
 }
 
+export const SKYU = skyU();
 function skyline(scene) {
-  const g = new THREE.SphereGeometry(320, 32, 20), sun = SUN.clone().normalize();
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: sun } },
-    vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 sun;
-      float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
-      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-      void main(){vec3 v=normalize(d);float y=max(v.y,0.);
-      vec3 c=mix(vec3(1.,.80,.60),vec3(.52,.76,.90),smoothstep(.0,.34,y));c=mix(c,vec3(.16,.44,.76),smoothstep(.25,.95,y));
-      float s=max(dot(v,sun),0.);c+=vec3(1.,.72,.42)*(pow(s,9.)*.28+pow(s,900.)*4.);
-      vec2 p=v.xz/(v.y+.18)*2.4;float k=n(p)*.55+n(p*2.3+7.)*.28+n(p*5.1)*.17;k=smoothstep(.56,.86,k)*smoothstep(.02,.22,v.y);
-      c=mix(c,vec3(1.,.94,.87),k*.8);gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-      }` });
-  const dome = new THREE.Mesh(g, m); dome.renderOrder = -10; scene.add(dome);
+  const u = SKYU; u.top.value.set(0x1f6cc2); u.low.value.set(0xc4cdd0); u.fog.value.set(0xe2ab7c); u.puff.value = .7; u.sc.value.set(0xffdca8); u.sun.value.copy(SUN).normalize(); scene.add(skyDome(u, 320));
   // the hill fort above the town
   const fort = [], hill = new THREE.Color(0xb98f7d), wallC = new THREE.Color(0xc99a80);
   const add = (geo, x, y, z, sx, sy, sz, c) => { const q = geo.clone(); q.scale(sx, sy, sz); q.translate(x, y, z); fort.push([q, c]); };
@@ -358,17 +349,33 @@ function skyline(scene) {
   const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); b.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   scene.add(new THREE.Mesh(b, new THREE.MeshLambertMaterial({ vertexColors: true })));
 }
-export const SUN = new THREE.Vector3(38, 46, 21);
+export const SUN = new THREE.Vector3(38, 40, 21);
 
-export const TEX = {}; // the painted surfaces, shared with the islands
-export function buildMap(scene, quality) {
+// ---- water: wet stone in the lanes and the pool at the foot of the steps ----
+export const POOL = -1.27, mirrors = { lane: new Mirror(0), pool: new Mirror(POOL) }, wetT = { value: 0 };
+const NOISE = 'float wh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.31);}float wn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y);}';
+const WAVE = 'vec2 wave(vec2 p,float t){vec2 n=vec2(0.);n+=vec2(.8,.6)*cos(dot(p,vec2(.8,.6))*5.1+t*1.3)*.5;n+=vec2(-.6,.8)*cos(dot(p,vec2(-.6,.8))*7.7-t*1.7)*.42;n+=vec2(.2,-.98)*cos(dot(p,vec2(.2,-.98))*12.3+t*2.3)*.3;n+=vec2(-.95,-.3)*cos(dot(p,vec2(-.95,-.3))*19.+t*3.1)*.2;return n;}';
+const wire = (s, m) => { Object.assign(s.uniforms, { mir: m.tex, mm: m.mat, mon: m.on, wt: wetT }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;varying float wU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwP=(modelMatrix*vec4(transformed,1.)).xyz;wU=normal.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wP;varying float wU;uniform sampler2D mir;uniform mat4 mm;uniform float mon,wt;' + NOISE + WAVE); };
+function wetStone(m) { // puddles left after the lanes were washed: they fill the joints first
+  m.onBeforeCompile = s => { peel(s); wire(s, mirrors.lane); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    float wet=0.,pool=0.;if(wU>.9&&abs(wP.y)<.03){float a=wn(wP.xz*.21+3.7)*.62+wn(wP.xz*.63)*.28+wn(wP.xz*2.3)*.1;float hi=texture2D(aoMap,vAoMapUv).r;wet=smoothstep(.5,.63,a+(1.-hi)*.05);pool=smoothstep(.6,.655,a+(1.-hi)*.09);}
+    diffuseColor.rgb*=mix(1.,.5,wet);roughnessFactor=mix(roughnessFactor,mix(.34,.05,pool),wet);`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(pool>0.){vec2 rp=wave(wP.xz*1.6,wt)*.006;normal=normalize(mix(normal,normalize((viewMatrix*vec4(rp.x,1.,rp.y,0.)).xyz),pool));}')
+    .replace('#include <opaque_fragment>', `if(wet>0.&&mon>0.){vec4 q=mm*vec4(wP,1.);vec3 V=normalize(cameraPosition-wP);float F=.03+.97*pow(1.-clamp(V.y,0.,1.),4.2);vec2 st=q.xy/q.w+wave(wP.xz*1.6,wt)*.0022;vec3 R=textureLod(mir,st,mix(4.2,.0,pool)).rgb;outgoingLight=mix(outgoingLight,R,clamp(F*mix(.3,1.,pool)+pool*.1,0.,.9)*wet);}
+    #include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'wet'; return m;
+}
+function poolWater() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x1d5a50, roughness: .05, metalness: 0, transparent: true, opacity: 1, depthWrite: false }); m.onBeforeCompile = s => { wire(s, mirrors.pool); s.fragmentShader = s.fragmentShader
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec2 rp=wave(wP.xz*1.25,wt)*.028+wave(wP.zx*3.1+4.,wt*1.4)*.012;normal=normalize((viewMatrix*vec4(-rp.x,1.,-rp.y,0.)).xyz);')
+    .replace('#include <opaque_fragment>', `vec3 V=normalize(cameraPosition-wP);float F=.05+.95*pow(1.-clamp(V.y,0.,1.),3.6);float al=mix(.5,.94,F);if(mon>0.){vec4 q=mm*vec4(wP,1.);outgoingLight=mix(outgoingLight*.8,textureLod(mir,q.xy/q.w+rp*.55,.6).rgb,clamp(F*1.05+.16,0.,1.));}diffuseColor.a=al;
+    #include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'pool'; const s = new THREE.Shape(); s.moveTo(-5.7, -3.7); s.lineTo(5.7, -3.7); s.lineTo(5.7, 3.7); s.lineTo(-5.7, 3.7); const h = new THREE.Path(); h.moveTo(-1.9, -1.7); h.lineTo(-1.9, 1.7); h.lineTo(1.9, 1.7); h.lineTo(1.9, -1.7); s.holes.push(h); const o = new THREE.Mesh(new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2), m); o.position.y = POOL; o.receiveShadow = true; o.renderOrder = 1; return o;
+}
+
+export function buildMap(scene) {
   layout(); town();
-  const tex = surfaces(); Object.assign(TEX, tex); const mats = {
-    plaster: new THREE.MeshStandardMaterial({ ...tex.plaster, vertexColors: true, roughness: .95 }), stone: new THREE.MeshStandardMaterial({ ...tex.stone, vertexColors: true, roughness: .9 }),
-    pave: new THREE.MeshStandardMaterial({ ...tex.pave, vertexColors: true, roughness: .88 }), wood: new THREE.MeshStandardMaterial({ ...tex.wood, vertexColors: true, roughness: .85 }),
-    metal: new THREE.MeshStandardMaterial({ ...tex.metal, vertexColors: true, roughness: .5, metalness: .4 }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 }),
-    cloth: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x332211, emissiveIntensity: .5 })
-  };
+  const mats = { plaster: pbr('plaster'), stone: pbr('stone'), pave: wetStone(pbr('pave')), wood: pbr('wood'), metal: pbr('metal'), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .46, metalness: .08 }), cloth: new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .95, emissive: 0x332211, emissiveIntensity: .5 }) };
   const group = new THREE.Group();
   for (const [k, s] of Object.entries(bin)) {
     const g = new THREE.BufferGeometry();
@@ -382,15 +389,15 @@ export function buildMap(scene, quality) {
     for (let k = 0; k < u.count; k++) { const f = k >= 16 && k < 20; u.setXY(k, ((i % 2) + (f ? u.getX(k) : .02)) / 2, 1 - ((i >> 1) + 1 - (f ? u.getY(k) : .02)) / 4); }
     const m = new THREE.Mesh(g, sm); m.position.set(x, y, z); m.rotation.y = a; m.castShadow = m.receiveShadow = true; group.add(m); rec.meshes.push(m);
   }
-  scene.add(group); skyline(scene);
-  scene.fog = new THREE.Fog(0xf0cda8, 60, 330);
+  const pool = poolWater(); group.add(pool); scene.add(group); skyline(scene);
+  scene.fog = new THREE.Fog(0xe2ad84, 60, 420);
   // barriers
-  const gm = new THREE.MeshBasicMaterial({ map: rangoli(), color: 0xffd9a0, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, fog: false }), gates = new THREE.Group();
+  const gm = new THREE.MeshBasicMaterial({ map: rangoli(), color: new THREE.Color(0xffd090).multiplyScalar(1.9), transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, fog: false }), gates = new THREE.Group();
   const fill = new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false, fog: false });
   for (const b of world.gates) { const w = b.z1 - b.z0, h = b.y1, g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * Math.round(w / 1.3), u.getY(i) * Math.round(h / 1.3)); for (const mt of [fill, gm]) { const m = new THREE.Mesh(g, mt); m.position.set((b.x0 + b.x1) / 2, h / 2, (b.z0 + b.z1) / 2); m.rotation.y = Math.PI / 2; gates.add(m); } }
   scene.add(gates);
   buildNav();
-  return { group, gates, gateMat: gm };
+  return { group, gates, gateMat: gm, pool };
 }
 
 // ---- walkable grid for the practice bot and the minimap ----

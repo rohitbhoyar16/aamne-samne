@@ -8,7 +8,7 @@ export class Hands {
     this.scene = new THREE.Scene(); this.scene.environment = env; this.scene.environmentIntensity = .75; this.cam = new THREE.PerspectiveCamera(52, 1, .01, 5); this.scene.add(new THREE.HemisphereLight(0xcfe4ff, 0xd9a070, 1.1)); this.sun = new THREE.DirectionalLight(0xffe2b8, 2.4); this.sun.position.set(1.2, 2, 1); this.scene.add(this.sun);
     this.root = new THREE.Group(); this.scene.add(this.root); this.all = {}; for (const id of Object.keys(guns)) { const g = viewGun(id); g.visible = false; this.all[id] = g; this.root.add(g); }
     this.fist = fistModel(); this.fist.visible = false; this.scene.add(this.fist); this.jab = 0;
-    this.star = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,250,225,1)', 'rgba(255,150,40,0)', true), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); this.star.visible = false; this.scene.add(this.star); this.st = 0; this.k = 0; this.sw = { x: 0, y: 0 }; this.t = 0; this.up = 0; this.id = '';
+    this.star = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,250,225,1)', 'rgba(255,150,40,0)', true), color: new THREE.Color(4.5, 4, 3.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); this.star.visible = false; this.scene.add(this.star); this.st = 0; this.k = 0; this.sw = { x: 0, y: 0 }; this.t = 0; this.up = 0; this.id = '';
   }
   fire(w) { this.k = Math.min(1.6, this.k + (w.rec ? .35 + w.rec[0] * .16 : 0)); if (w.melee) this.slash = 1; else this.st = .04; }
   hit() { this.jab = 1; }
